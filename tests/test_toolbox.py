@@ -50,7 +50,7 @@ async def test_the_list_is_asked_for_once_in_a_while():
     assert box.cached() is None
     assert set((await box.catalog()).servers) == {"search", "image", "email-tokenia"}
     assert await box.catalog() is box.cached() and len(calls) == 1  # kept, not asked again
-    box._at = 0  # stale: asked again; a failed answer keeps the last list
+    box._at = None  # stale: asked again; a failed answer keeps the last list
     assert (await box.catalog()) is not None and len(calls) == 2
 
 
@@ -145,3 +145,15 @@ async def test_unchecked_tools_are_kept_with_a_warning():
         squads.gateways.primary.toolbox = Toolbox(None)  # Tokenia doesn't answer: no catalog
         _, warnings = await squads.set_bot("web", "dev", {"tools": "email-tokenia"})
         assert reg.bot("web", "dev").tools == ["email-tokenia"] and "weren't checked" in warnings[0]
+
+
+async def test_the_first_list_is_asked_for_even_just_after_a_boot(monkeypatch):
+    """time.monotonic() counts from about the boot: a machine up for less than toolbox_fresh still asks."""
+    import time as time_module
+
+    from squads_core.toolbox import Toolbox
+    monkeypatch.setattr(time_module, "monotonic", lambda: 5.0)
+
+    async def fetch():
+        return {"data": [{"name": "search"}], "defaults": {}}
+    assert "search" in (await Toolbox(fetch).catalog()).servers

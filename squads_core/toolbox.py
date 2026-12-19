@@ -68,13 +68,13 @@ class Toolbox:
     def __init__(self, fetch: Callable[[], Awaitable[dict | None]] | None):
         self.fetch = fetch
         self._catalog: Catalog | None = None
-        self._at = 0.0
+        self._at: float | None = None  # when it was last fetched (monotonic: may be small after a boot)
 
     def cached(self) -> Catalog | None:
         return self._catalog
 
     async def catalog(self) -> Catalog | None:
-        if time.monotonic() - self._at > T.toolbox_fresh:
+        if self._at is None or time.monotonic() - self._at > T.toolbox_fresh:
             await self.refresh()
         return self._catalog
 
