@@ -32,7 +32,8 @@ and Approve. See [Documents](/help/documents).
 to add one, and **Close**. See [Liaison](/help/liaison).
 
 **Needs you:** everything waiting on you across your squads, with Stop, Resume, Dismiss, "Ask how
-it's going", and Reset, Give 3 more or Close for a conversation that asks you, where they apply. The tab shows how many. See [Needs you](/help/needs-you).
+it's going", and Reset, Give 3 more or Close for a conversation that asks you, where they apply. The tab shows how many need you;
+what's only worth a look is listed below them and not counted. See [Needs you](/help/needs-you).
 
 **A squad:**
 - **Bots:** each bot's **chat** link (its direct chat with you), who is working, waiting (behind a usage limit) or open in your terminal, each bot's

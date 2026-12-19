@@ -1,13 +1,19 @@
 """Needs you: what waits on the user, one list per account, and a watchdog for quiet turns.
 
+Needs you lists only what the user has to decide or do: approvals, questions, conversations that ask
+for them, documents, blocked tasks, requests for a bot and paused squads. What's only worth knowing (a
+quiet turn, a task nothing moves, a bot open in their terminal) goes under Worth a look, after it: it's
+never counted on the page's tab.
+
 The list is worked out each time from what Squads already records, so an answered poll, a resumed squad
 or a turn that does something again simply drops off. Only a captain's request for a new bot is
 recorded for it (`request:` in the registry), since nothing else remembers one.
 
 It shows in two places: a pinned message in the account's control room, edited only when the list
 changes (so it never notifies), and the page's Needs you tab, where items can be acted on. The watchdog
-adds one thing: when a running turn shows no activity for T.stall seconds, the user is told once, with a
-mention in the control room. It never stops anything by itself: a long build is quiet too.
+adds one thing: a running turn with no activity for T.stall seconds is listed, and one still quiet after
+T.stall_tell is told to the user once, with a mention in the control room. It never stops anything by
+itself: a long build is quiet too.
 """
 
 from __future__ import annotations
@@ -29,12 +35,19 @@ from .tuning import T
 
 log = logging.getLogger("squads.attention")
 
-ORDER = ("quiet", "approval", "question", "talk", "doc", "blocked", "request", "paused", "idle", "terminal")
+DECIDE = ("approval", "question", "talk", "doc", "blocked", "request", "paused")  # the user's to decide or do
+LOOK = ("quiet", "idle", "terminal")  # worth a look: never counted, never a mention but a long-quiet turn's
+ORDER = DECIDE + LOOK
+
+
+def needing(items: list) -> list:
+    """The items that need the user, without those only worth a look."""
+    return [i for i in items if i.kind in DECIDE]
 
 
 @dataclass
 class Item:
-    kind: str  # one of ORDER
+    kind: str  # one of DECIDE or LOOK
     squad: str
     text: str  # one line of Markdown
     key: str  # what the page's actions name: "<kind>:<id>"
@@ -75,7 +88,7 @@ class Attention:
     # the list
 
     def items(self, owner: str) -> list[Item]:
-        """Everything waiting on this account, most urgent first."""
+        """Everything waiting on this account: what needs it, most urgent first, then what's worth a look."""
         squads = {p.name: p for p in self.registry.squads() if self.router.owner(p) == owner}
         if not squads:
             return []
@@ -294,7 +307,8 @@ class Attention:
                                          localpart(account.mxid))
                 items = self.items(account.mxid)
                 for item in items:
-                    if item.kind == "quiet" and item.key not in self._told:
+                    if (item.kind == "quiet" and item.key not in self._told
+                            and time.time() - (item.since or time.time()) >= T.stall_tell):
                         self._told.add(item.key)
                         await self._tell(account, item)
                 await self._pin(account, items)
@@ -333,18 +347,23 @@ class Attention:
     def render(self, items: list[Item]) -> str:
         if not items:
             return "📌 **Needs you** · nothing right now."
-        lines = ["📌 **Needs you**", ""]
-        for item in items:
-            line = f"- {item.text}"
-            if item.since and item.kind not in ("quiet", "idle"):  # theirs say how long already
-                line += f" · since {clock(item.since)}"
-            if item.page and self.config.page_address:
-                line += f" · [open]({self.config.page_address.rstrip('/')}/{item.page})"
-            elif item.room and item.event:
-                line += f" · [open]({self.link(item)})"
-            lines.append(line)
+        needs, look = needing(items), [i for i in items if i.kind in LOOK]
+        lines = ["📌 **Needs you**", ""] + [self._line(i) for i in needs] if needs else [
+            "📌 **Needs you** · nothing right now."]
+        if look:
+            lines += ["", "**Worth a look**", ""] + [self._line(i) for i in look]
         lines += ["", "_Also on the Squads page, under Needs you._"]
         return "\n".join(lines)
+
+    def _line(self, item: Item) -> str:
+        line = f"- {item.text}"
+        if item.since and item.kind not in ("quiet", "idle"):  # theirs say how long already
+            line += f" · since {clock(item.since)}"
+        if item.page and self.config.page_address:
+            line += f" · [open]({self.config.page_address.rstrip('/')}/{item.page})"
+        elif item.room and item.event:
+            line += f" · [open]({self.link(item)})"
+        return line
 
     def link(self, item: Item) -> str:
         return f"https://matrix.to/#/{item.room}/{item.event}?via={self.config.server_name}"

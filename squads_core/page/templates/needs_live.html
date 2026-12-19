@@ -1,5 +1,5 @@
 {% from "_mark.html" import mark %}
-{% if items %}
+{% macro listing(items) %}
 <ul class="needs">
   {% for row in items %}{% set i = row.item %}
   <li class="need need-{{ i.kind }}">
@@ -22,6 +22,11 @@
   </li>
   {% endfor %}
 </ul>
-{% else %}
+{% endmacro %}
+{% if items %}{{ listing(items) }}{% else %}
 <p class="muted">Nothing right now.</p>
+{% endif %}
+{% if look %}
+<h2 class="small muted">Worth a look</h2>
+{{ listing(look) }}
 {% endif %}

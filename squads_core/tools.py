@@ -814,7 +814,7 @@ class SquadTools:
                 "Where is it? Carry on, or move it to `blocked` with what you need.")
 
     async def remind(self, task: Task, bot: str, since: str | None = None) -> None:
-        """Squads' own nudge to a bot a task waits on: once, before the task goes on Needs you."""
+        """Squads' own nudge to a bot a task waits on: once, before the task is listed under Worth a look."""
         squad = self.registry.squad(task.squad)
         if not squad or not squad.room_id:
             return

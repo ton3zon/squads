@@ -383,6 +383,11 @@ async def test_the_needs_you_tab(env):
     res = await client.post("/squads/v/needs/dismiss", headers=h, data={"key": "question:$q1"})
     assert "Closed the question" in res.text and res.headers["X-Squads-Needs"] == "0" and not reg.keys("poll:")
 
+    page.attention.router.in_terminal.add(("web", "dev"))  # worth a look: shown, never counted
+    res = await client.get("/squads/v/needs", headers=h)
+    assert "Worth a look" in res.text and "is open in your terminal" in res.text
+    assert "Nothing right now" in res.text and res.headers["X-Squads-Needs"] == "0"
+
 
 async def test_a_shared_document(env):
     """Read it, see what changed, comment on a part, approve; only in the account's own squads."""

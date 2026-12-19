@@ -38,6 +38,7 @@ from starlette.routing import Route
 
 from . import markdown, toolbox
 from .agents import agent
+from .attention import DECIDE, LOOK, needing
 from .commands import COMMANDS_HELP
 from .config import Config
 from .errors import ToolError, UserError
@@ -632,9 +633,9 @@ class Page:
 
     def needs(self) -> dict:
         items = self.attention.items(self.user) if self.attention else []
-        return dict(items=[dict(item=i, when=ago(i.since) if i.since else "", page=i.page,
-                                href=f"/#/room/{i.room}/{i.event}" if i.room and i.event else None)
-                           for i in items])
+        rows = [dict(item=i, when=ago(i.since) if i.since else "", page=i.page,
+                     href=f"/#/room/{i.room}/{i.event}" if i.room and i.event else None) for i in items]
+        return dict(items=[r for r in rows if r["item"].kind in DECIDE], look=[r for r in rows if r["item"].kind in LOOK])
 
     # documents
 
@@ -845,7 +846,7 @@ class Page:
             headers["X-Squads-Location"] = location
         if user and self.attention:  # the count on the Needs you tab, kept fresh by every view
             try:
-                headers["X-Squads-Needs"] = str(len(self.attention.items(user)))
+                headers["X-Squads-Needs"] = str(len(needing(self.attention.items(user))))
             except Exception:
                 log.exception("counting what needs %s", user)
         return HTMLResponse(html, status_code=status, headers=headers)

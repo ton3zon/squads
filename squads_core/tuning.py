@@ -116,7 +116,8 @@ class Tuning:
     wake_check: float = knob(30.0, "wakes", "between looks for due wakes, at most", "s")
 
     # Needs you, and the plans' windows
-    stall: float = knob(900, "needs", "without activity before a running turn is called quiet", "s")
+    stall: float = knob(900, "needs", "without activity before a running turn is called quiet (listed under Worth a look)", "s")
+    stall_tell: float = knob(3600, "needs", "without activity before the user is told about a quiet turn, once, with a mention", "s")
     idle_task: float = knob(7200, "needs", "a task may sit assigned or working with nothing moving it", "s")
     needs_patrol: float = knob(60.0, "needs", "between looks at what needs the user", "s")
     needs_settle: float = knob(2.0, "needs", "a look waits after a change, so a burst of changes makes one edit", "s", True)

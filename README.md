@@ -12,8 +12,8 @@ Codex, Cursor, OpenCode) run by [Tokenia](https://github.com/ton3zon/tokenia).
   of them privately; you stay in the loop, in the squad's room or in each bot's direct chat.
 - **Bots talk to each other** within message budgets, and the governor pauses a squad that loops or
   goes too fast, so bots can't run away with it.
-- **Needs you:** one list of what waits on you (polls, reviews, documents, stuck tasks), pinned in your
-  control room and on the page.
+- **Needs you:** one short list of what only you can decide or do (approvals, questions, documents,
+  blocked tasks, paused squads), pinned in your control room and on the page.
 - **Usage limits:** when a plan's limit is reached, the bots on it wait until it resets, then carry
   on when you write to them (or by themselves, if you set the squad to).
 - **A management page** (in Element as a widget, or in a browser) for squads, bots, tasks, documents,

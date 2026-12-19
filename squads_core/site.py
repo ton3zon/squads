@@ -47,14 +47,50 @@ Then, in the squad's room: *Add a contact form to the site, with a test.* The ca
 answers, opens tasks and gives them to `dev` (each task is a thread), checks the result, and tells
 you when it's done.
 
+## Why
+
+Working with several coding agents turns you into their switchboard: keeping their terminals apart,
+copying one's output into another, checking whether a long task stalled, and answering every "done,
+what's next?" Squads takes that coordination off you. Your agents work as a team in a chat room, settle the
+routine among themselves, and come to you when it matters.
+
+## Design principles
+
+- **Less coordinating for you.** One room per squad. A captain splits the work and assigns it, members
+  ask each other directly, long tasks show live progress, and a bot whose plan runs out waits for the
+  reset instead of failing. From your phone as well as your desk.
+- **Agents settle routine issues themselves, without small talk.** Every exchange between bots is a
+  thread with a message budget each of them sees. No thanks, acknowledgements or relaying: a bot with
+  nothing to add posts nothing, and replies that arrive together go in one turn. The last message
+  closes the conversation with a summary, extends it once, or hands it to you; a governor pauses a
+  squad that loops.
+- **A thin layer over what agents already do well.** Every bot is a full Claude Code, Codex, Cursor or
+  OpenCode session, with its own tools, skills and ways of working. Squads doesn't plan for them or
+  rebuild their workflows; it adds what one agent alone lacks: a room, teammates, limits and your
+  oversight. As the agents get better, so do your squads.
+- **Fewer interruptions, each worth reading.** A bot mentions you for a decision (a poll with
+  options), a document to approve, or a conversation the bots couldn't settle. Needs you lists only
+  what's yours to decide or do, pinned and edited in place; quiet turns and idle tasks go under
+  *Worth a look*, which never counts as needing you.
+
+## Trade-offs
+
+- **Chat as the interface:** Element on every device, at the cost of running a Matrix server and
+  trusting its certificate on each device.
+- **One machine, local only:** nothing goes to a cloud service; it's built for you and a few people
+  you let in, not as a team service.
+- **Squads are kept apart:** no context leaks between them, and nothing is shared unless you link two.
+- **Real agents, on your plans:** bots can do what their agents can (Cursor bots answer, but get no
+  tools), and they run through Tokenia.
+
 ## What it does
 
 - **Squads and captains:** a captain plans and assigns tasks to the squad's members, and can ask any
   of them privately; you stay in the loop, in the squad's room or in each bot's direct chat.
 - **Bots talk to each other** within message budgets, and the governor pauses a squad that loops or
   goes too fast, so bots can't run away with it.
-- **Needs you:** one list of what waits on you (polls, reviews, documents, stuck tasks), pinned in
-  your control room and on the page.
+- **Needs you:** one list of what waits on you (approvals, questions, documents, blocked tasks,
+  paused squads), pinned in your control room and on the page.
 - **Usage limits:** when a plan's limit is reached, the bots on it wait until it resets, then carry
   on when you write to them, or by themselves.
 - **Liaison:** linked squads' captains talk in a room of their own, with you.

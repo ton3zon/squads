@@ -106,8 +106,10 @@ async def test_the_pinned_list_changes_only_with_what_it_shows(env):
     assert len(matrix.alerts) == 1  # edited, never posted again: it doesn't notify
 
 
-async def test_a_quiet_turn_is_told_once_and_can_be_stopped(env, monkeypatch):
+async def test_a_quiet_turn_is_listed_then_told_once_and_can_be_stopped(env, monkeypatch):
+    """Quiet for T.stall, it's worth a look; still quiet at T.stall_tell, the user hears once."""
     attention, router, reg, matrix, tools = env
+    monkeypatch.setattr(T, "stall_tell", 3600)
     reg.add_turn(Turn(response="resp9", squad="web", bot="dev", room_id=ROOM, started_at=now()))
     progress = Progress(started=time.time() - 1200)
     progress.following = True
@@ -116,6 +118,11 @@ async def test_a_quiet_turn_is_told_once_and_can_be_stopped(env, monkeypatch):
     progress.active = time.time() - 1000  # its last step began 16 minutes ago
     router._progress["resp9"] = (progress, asyncio.get_running_loop().create_future())
 
+    await attention.patrol()
+    assert not [a for a in matrix.alerts if a.startswith("@maya")]  # 16 minutes: listed, no mention
+    (item,) = attention.items(USER)
+    assert item.kind == "quiet" and "**Worth a look**" in matrix.alerts[0]  # the pinned list
+    monkeypatch.setattr(T, "stall_tell", 900)
     await attention.patrol()
     told = [a for a in matrix.alerts if a.startswith("@maya")]
     assert len(told) == 1 and "**dev** in **web** has shown no activity for 16 min · ▸ `npm run dev`" in told[0]
@@ -128,6 +135,20 @@ async def test_a_quiet_turn_is_told_once_and_can_be_stopped(env, monkeypatch):
     progress.following = True
     assert await attention.act(USER, "quiet:resp9", "stop") == "Stopped dev."
     assert router.gateways.primary.client.cancelled == ["resp9"] and not reg.running_turns()
+
+
+async def test_only_what_needs_the_user_is_counted_the_rest_is_worth_a_look(env):
+    attention, router, reg, matrix, tools = env
+    router.in_terminal.add(("web", "dev"))
+    await attention.patrol()
+    text = matrix.alerts[0]
+    assert text.startswith("📌 **Needs you** · nothing right now.") and "**Worth a look**" in text
+    assert "🖥 **dev** in **web** is open in your terminal" in text
+    poll(reg, "$q1")
+    await attention.patrol()
+    (_, text), = matrix.edits
+    assert text.index("Which database?") < text.index("**Worth a look**") < text.index("🖥 **dev**")
+    assert [i.kind for i in attention.items(USER)] == ["question", "terminal"]
 
 
 async def test_the_page_actions(env):
