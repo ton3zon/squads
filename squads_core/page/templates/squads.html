@@ -1,0 +1,52 @@
+{% include "_flash.html" %}
+{% from "_mark.html" import mark, text %}
+<h1>Squads</h1>
+<p class="muted">Each squad is a team of bots with its own room, workspace and tasks, led by its captain.</p>
+<div class="cards">
+{% for s in squads %}
+  <a class="card{% if elsewhere(s.name) %} elsewhere{% endif %}" href="#/squad/{{ s.name }}">
+    <div class="card-head"><strong>{{ s.shown }}{{ mark(s.name) }}</strong><span class="badge {{ s.state }}">{{ s.state }}</span></div>
+    {% if s.about %}<div class="muted small">{{ s.about }}</div>{% endif %}
+    <div class="small">{{ s.bots }} bot{{ "" if s.bots == 1 else "s" }}{% if s.captain %} · captain {{ s.captain }}{% endif %}{% if s.busy %} · {{ s.busy }} working{% endif %}</div>
+    {% if s.links %}<div class="small">🔗 linked with {{ s.links | join(", ") }}</div>{% endif %}
+  </a>
+{% else %}
+  <p class="muted">No squads yet.</p>
+{% endfor %}
+</div>
+{% if squads | length >= 2 %}
+<h2>Liaison</h2>
+<p class="small muted">Link two squads and their captains talk in a room of their own, with you. Each speaks for its squad there, addressed by the squad's name. <a href="/help/liaison" target="_blank" rel="noopener">How it works</a></p>
+{% if all_links %}
+<ul class="doc-list">
+  {% for row in all_links %}
+  <li>🔗 <a href="{{ row.url }}" target="_blank" rel="noopener">{{ row.a.shown }}{{ mark(row.a) }} ↔ {{ row.b.shown }}{{ mark(row.b) }}</a>
+    <span class="badge {{ 'open' if row.link.state == 'open' else 'paused' }}">{{ row.link.state }}</span>
+    {% if row.link.state == "open" %}<form data-post="/v/liaison/unlink" class="inline-form"><input type="hidden" name="a" value="{{ row.a.name }}"><input type="hidden" name="b" value="{{ row.b.name }}"><button type="submit" class="plain small" data-confirm="Close it? Click again (its room stays, read-only)">Close</button></form>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+<form data-post="/v/liaison/link" class="inline-form">
+  <label>Link <select name="a">{% for s in squads %}<option value="{{ s.name }}">{{ s.shown }}{{ text(s.name) }}</option>{% endfor %}</select></label>
+  <label>with <select name="b">{% for s in squads %}<option value="{{ s.name }}"{% if loop.index == 2 %} selected{% endif %}>{{ s.shown }}{{ text(s.name) }}</option>{% endfor %}</select></label>
+  <button type="submit">Link</button>
+</form>
+{% endif %}
+
+<details class="panel"{% if not squads %} open{% endif %}>
+  <summary>Open a new squad</summary>
+  <form data-post="/v/squads">
+    <div class="row">
+      <label>Name <input name="name" required pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,31}" placeholder="WebApp" title="letters, digits and dashes; shown as you write it, works in any case"></label>
+      <label>Workspace <input name="workspace" placeholder="~/code/web (optional)"></label>
+    </div>
+    <label>About <input name="about" placeholder="what this squad works on"></label>
+    {% if tokenias %}
+    <label>Tokenia its bots run on
+      <select name="tokenia">{% for t in tokenias.names %}<option value="{{ t }}"{% if t == tokenias.current %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    </label>
+    <p class="hint">It changes only while the squad has no bots: their conversations live in it.</p>
+    {% endif %}
+    <button type="submit">Open squad</button>
+  </form>
+</details>

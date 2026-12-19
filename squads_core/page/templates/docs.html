@@ -1,0 +1,20 @@
+{% from "_mark.html" import mark %}
+{% include "_flash.html" %}
+<div class="crumbs"><a href="#/squads">Squads</a> › <a href="#/squad/{{ n }}">{{ n }}</a>{{ mark(n) }} › Documents</div>
+<h1>Documents</h1>
+{% if docs %}
+<table>
+  <tr><th class="wide">Document</th><th>By</th><th>Version</th><th>State</th><th>Changed</th></tr>
+  {% for row in docs %}{% set d = row.doc %}
+  <tr>
+    <td class="wide"><a href="#/squad/{{ n }}/doc/{{ d.id }}">📄 {{ d.title }}</a> <span class="small muted">#{{ d.id }}</span></td>
+    <td>{{ d.bot }}</td>
+    <td>v{{ d.version }}</td>
+    <td><span class="badge doc-{{ d.state }}">{{ {"review": "to read", "seen": "read", "approved": "approved"}[d.state] or d.state }}</span></td>
+    <td class="small muted">{{ row.when }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No documents yet. Bots share plans, designs and reports here, and you comment on them.</p>
+{% endif %}

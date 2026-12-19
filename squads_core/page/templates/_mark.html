@@ -1,0 +1,3 @@
+{# A squad on a Tokenia other than the primary: a mark beside its name wherever the page shows it. #}
+{% macro mark(squad) %}{% set t = elsewhere(squad) %}{% if t %} <span class="badge elsewhere" title="Its bots run on Tokenia {{ t }}, not {{ primary_tokenia() }}">🔶{{ t }}</span>{% endif %}{% endmacro %}
+{% macro text(squad) %}{% set t = elsewhere(squad) %}{% if t %} 🔶{{ t }}{% endif %}{% endmacro %}

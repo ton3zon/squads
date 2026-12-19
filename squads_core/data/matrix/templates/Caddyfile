@@ -1,0 +1,90 @@
+# Squads entry point: one HTTPS port (SQUADS_PORT, 65000) for Element and the homeserver.
+# Rendered by `squads up`: the addresses, origins, allowed ranges and port from this machine's settings, and
+# Element's patch lines from patch-element.py.
+# Certificates come from Caddy's own local CA; install its root once per device
+# (download it from https://<address>:<port>/squads-ca.crt).
+{
+	admin off
+	skip_install_trust
+	auto_https disable_redirects
+}
+
+@SITES@ {
+	tls internal
+
+	# Only this machine, the local network and the tailnet when used. A handle block, so it comes
+	# before the others: Caddy runs `respond` after every `handle`, so a bare `respond @outside 403`
+	# would never run.
+	@outside not remote_ip @ALLOWED@
+	handle @outside {
+		respond 403
+	}
+
+	# No other site may show Element in a frame (clickjacking); no referrers leave; no MIME sniffing.
+	header {
+		Content-Security-Policy "frame-ancestors 'self'"
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy no-referrer
+		X-Content-Type-Options nosniff
+	}
+
+	# The CA root, to install on each device.
+	handle /squads-ca.crt {
+		rewrite * /caddy/pki/authorities/local/root.crt
+		root * /data
+		header Content-Type application/x-x509-ca-cert
+		header Content-Disposition "attachment; filename=squads-ca.crt"
+		file_server
+	}
+
+	# Clients discover the homeserver at whatever address they used.
+	handle /.well-known/matrix/client {
+		header Content-Type application/json
+		header Access-Control-Allow-Origin *
+		respond `{"m.homeserver":{"base_url":"https://{host}:@PORT@"},"io.element.e2ee":{"default":false,"force_disable":true}}`
+	}
+
+	# Element's config, likewise per address (Element asks for config.<host>.json, then config.json).
+	@elementconfig path /config.json /config.*.json
+	handle @elementconfig {
+		header Content-Type application/json
+		header Cache-Control no-cache
+		respond `{"default_server_config":{"m.homeserver":{"base_url":"https://{host}:@PORT@","server_name":"squads.local"}},"brand":"Squads","disable_custom_urls":true,"disable_guests":true,"disable_3pid_login":true,"room_directory":{"servers":["squads.local"]},"show_labs_settings":false,"force_verification":false,"dangerously_allow_unsafe_and_insecure_passwords":true,"io.element.e2ee":{"default":false,"force_disable":true}}`
+	}
+
+	# The management page, served by Squads core. Element shows it as a widget, in a frame,
+	# from whichever address it was opened at: those addresses, and only those, may frame it.
+	# Scripts and styles come only from Squads itself.
+	handle /squads {
+		redir * /squads/
+	}
+	handle /squads/* {
+		header {
+			-X-Frame-Options
+			Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'; frame-ancestors @ORIGINS@"
+		}
+		reverse_proxy 127.0.0.1:8092
+	}
+
+	# The manual (/help), served by Squads core too: no sign-in, no scripts, same rules for frames.
+	handle /help {
+		redir * /help/
+	}
+	handle /help/* {
+		header {
+			-X-Frame-Options
+			Content-Security-Policy "default-src 'self'; script-src 'none'; style-src 'self'; img-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors @ORIGINS@"
+		}
+		reverse_proxy 127.0.0.1:8092
+	}
+
+	handle /_matrix/* {
+		reverse_proxy 127.0.0.1:8008
+	}
+
+@ELEMENT@
+
+	handle {
+		reverse_proxy 127.0.0.1:8009
+	}
+}

@@ -1,0 +1,73 @@
+[project]
+name = "squads"
+version = "0.1.0"
+description = "You and AI bots working together in Matrix rooms: squads of coding agents, run by Tokenia"
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [{ name = "ton3zon" }]
+dependencies = [
+  "mautrix>=0.21,<0.22",
+  "aiohttp>=3.10",
+  "markdown-it-py>=3",
+  "mcp>=2.3,<3",            # Tokenia uses 1.x: install each with pipx, in its own environment
+  "pydantic>=2.6",
+  "starlette>=0.40",
+  "uvicorn>=0.30",
+  "jinja2>=3.1",
+  "markupsafe>=2.1",
+]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: No Input/Output (Daemon)",
+  "Intended Audience :: Developers",
+  "Operating System :: POSIX :: Linux",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Communications :: Chat",
+  "Topic :: Software Development",
+]
+
+[project.urls]
+Homepage = "https://github.com/ton3zon/squads"
+Documentation = "https://ton3zon.github.io/squads/"
+Tokenia = "https://github.com/ton3zon/tokenia"
+
+[project.optional-dependencies]
+test = ["pytest>=8", "pytest-asyncio>=0.24", "httpx>=0.27", "ruff>=0.6", "pyflakes>=3"]
+
+[project.scripts]
+squads = "squads_core.cli:main"
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["squads_core*"]  # with the folders of data: the page's, the manual, skills, the Matrix stack
+
+[tool.setuptools.package-data]
+"*" = ["*.html", "*.js", "*.css", "*.md", "*.sh", "*.py", "*.yml", "*.toml", "*.example", "Caddyfile"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "SIM", "I"]
+ignore = [
+  "E501",    # long lines: wrapped as files are touched; the limit above is for new code
+  "SIM108",  # a ternary isn't always clearer than if/else
+]
+
+[tool.ruff.lint.isort]
+known-local-folder = ["fakes", "helpers"]
+split-on-trailing-comma = false

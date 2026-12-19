@@ -1,0 +1,27 @@
+{% from "_mark.html" import mark %}
+{% if items %}
+<ul class="needs">
+  {% for row in items %}{% set i = row.item %}
+  <li class="need need-{{ i.kind }}">
+    <span class="need-text">{{ i.text | md }}</span>{{ mark(i.squad) }}
+    <span class="small muted">{% if row.when %}{{ row.when }}{% endif %}</span>
+    {% if row.page %}<a class="small" href="{{ row.page }}">open</a>
+    {% elif row.href %}<a class="small" href="{{ row.href }}" target="_blank" rel="noopener">open</a>{% endif %}
+    {% for action in i.actions %}
+    <form data-post="/v/needs/{{ action }}" class="inline-form">
+      <input type="hidden" name="key" value="{{ i.key }}">
+      {% if action == "stop" %}<button class="small danger" data-confirm="Stop {{ i.bot }}?">Stop</button>
+      {% elif action == "resume" %}<button class="small">Resume</button>
+      {% elif action == "nudge" %}<button class="small">Ask how it's going</button>
+      {% elif action == "dismiss" %}<button class="small" data-confirm="Dismiss it?">Dismiss</button>
+      {% elif action == "reset" %}<button class="small" title="A fresh budget of {{ T.talk_default }} messages; the bot that asked goes on">Reset</button>
+      {% elif action == "more" %}<button class="small" title="{{ T.talk_extend }} more messages; the bot that asked goes on">Give {{ T.talk_extend }} more</button>
+      {% elif action == "close" %}<button class="small" data-confirm="Close the conversation?">Close</button>{% endif %}
+    </form>
+    {% endfor %}
+  </li>
+  {% endfor %}
+</ul>
+{% else %}
+<p class="muted">Nothing right now.</p>
+{% endif %}

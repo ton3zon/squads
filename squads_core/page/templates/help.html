@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ title }} · Squads manual</title>
+  <link rel="stylesheet" href="/squads/static/app.css">
+</head>
+<body class="manual">
+  <header class="top">
+    <a class="brand" href="/help/">Squads manual</a>
+    <nav>
+      <a href="/help/all">Everything on one page</a>
+      <a href="/squads/">Squads page</a>
+    </nav>
+  </header>
+  <div class="manual-layout">
+    <aside class="manual-nav">
+      {% for part, items in parts %}
+      <p class="manual-part">{{ part }}</p>
+      <ol>
+        {% for c in items %}
+        <li{% if current and c.slug == current.slug %} class="here"{% endif %}><a href="/help/{{ c.slug }}">{{ c.title }}</a>
+          {% if current and c.slug == current.slug and c.sections %}
+          <ul>{% for anchor, name in c.sections %}<li><a href="#{{ anchor }}">{{ name }}</a></li>{% endfor %}</ul>
+          {% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% endfor %}
+    </aside>
+    <main class="manual-body">
+      {% for c in shown %}
+      <article id="chapter-{{ c.slug }}">{{ c.html | safe }}</article>
+      {% endfor %}
+      {% if pager %}
+      <nav class="manual-pager">
+        {% if pager[0] %}<a href="/help/{{ pager[0].slug }}">← {{ pager[0].title }}</a>{% else %}<span></span>{% endif %}
+        {% if pager[1] %}<a href="/help/{{ pager[1].slug }}">{{ pager[1].title }} →</a>{% endif %}
+      </nav>
+      {% endif %}
+    </main>
+  </div>
+</body>
+</html>

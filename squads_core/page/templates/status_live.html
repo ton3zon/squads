@@ -1,0 +1,38 @@
+{% from "_mark.html" import mark %}
+<h2>Plans</h2>
+{% if quota_error %}<p class="flash warn">Tokenia didn't answer: {{ quota_error }}</p>{% endif %}
+{% for plan in plans %}
+<div class="panel">
+  <strong>{{ plan.vendor }}</strong>{% if plan.plan %} <span class="muted">({{ plan.plan }})</span>{% endif %}{% if plan.tokenia %} <span class="muted">on {{ (plan.tokenias or [plan.tokenia]) | join(" and ") }}</span>{% endif %}
+  {% if plan.error %}<div class="muted small">unknown: {{ plan.error }}</div>{% endif %}
+  {% for w in plan.windows or [] %}
+  <div class="small">{{ w.name }}: {{ w.budget_left_pct }}% left{% if w.resets_at %}, resets {{ w.resets_at | ago }}{% endif %}</div>
+  <meter min="0" max="100" low="20" high="50" optimum="100" value="{{ w.budget_left_pct or 0 }}">{{ w.budget_left_pct }}%</meter>
+  {% endfor %}
+</div>
+{% else %}
+{% if not quota_error %}<p class="muted">No plans reported.</p>{% endif %}
+{% endfor %}
+
+<h2>Working now</h2>
+{% if running %}
+<table>
+  <tr><th>Bot</th><th>Squad</th><th>Since</th></tr>
+  {% for t in running %}<tr><td>{{ t.bot }}{% if t.asker %} <span class="small muted">(question from {{ t.asker }})</span>{% endif %}</td><td><a href="#/squad/{{ t.squad }}">{{ t.squad }}</a>{{ mark(t.squad) }}</td><td class="small">{{ t.started_at | ago }}</td></tr>{% endfor %}
+</table>
+{% else %}
+<p class="muted">Nobody.</p>
+{% endif %}
+
+<h2>Turns, last {{ '%g' % T.usage_hours }} hours</h2>
+{% if usage %}
+<table>
+  <tr><th>Squad</th><th>Turns</th><th class="wide">By bot</th></tr>
+  {% for squad, rows in usage | dictsort %}
+  <tr><td><a href="#/squad/{{ squad }}">{{ squad }}</a>{{ mark(squad) }}</td><td>{{ rows | sum(attribute="turns") }}</td>
+      <td class="wide small">{% for r in rows %}{{ r.bot }} {{ r.turns }}{% if not loop.last %} · {% endif %}{% endfor %}</td></tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">None.</p>
+{% endif %}

@@ -1,0 +1,41 @@
+# Tuwunel config template for Squads; `squads up` renders it into the state folder's .generated/.
+# The container uses host networking, so the listener below is the host's loopback.
+# Other devices reach it only through Caddy on its HTTPS port (SQUADS_PORT, 65000 by default; see Caddyfile).
+
+[global]
+# Permanent: user IDs look like @name:squads.local. Changing it means a fresh database.
+server_name = "squads.local"
+# Appservice registrations (Squads core) are YAML files in this folder.
+appservice_dir = "/etc/tuwunel/appservices"
+database_path = "/var/lib/tuwunel"
+
+[global.http.listen]
+address = ["127.0.0.1"]
+port = 8008
+
+[global.rooms.redaction]
+# Deleted messages are gone for good: no copy of their text is kept (Squads' "Delete old messages").
+save_unredacted_events = false
+# Copies kept while this was on go at Tuwunel's next start, or within the hour.
+# (0 would mean "forever".)
+retention_seconds = 1
+
+[global.admin]
+# A failing startup command (--execute, for one-off maintenance) is logged, not fatal:
+# otherwise Tuwunel would exit and restart in a loop.
+execute_errors_ignore = true
+
+[global.federation]
+# A closed server: no other homeservers, ever.
+enable = false
+
+[global.encryption]
+# Bots cannot read encrypted rooms, and the server is private to this machine and its networks.
+allow = false
+
+[global.registration]
+# Off unless `squads up --registration` (token-protected then; the first
+# account to register becomes server admin). Bot accounts don't need it: they are appservice users.
+enable = @REGISTRATION@
+token_file = "/etc/tuwunel/secrets/registration_token"
+displayname_suffix = ""

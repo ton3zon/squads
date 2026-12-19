@@ -1,0 +1,109 @@
+{% include "_flash.html" %}
+{% set n = squad.name %}
+{% from "_mark.html" import mark, text %}
+<div class="crumbs"><a href="#/squads">Squads</a> › {{ squad.shown }}{{ mark(n) }}</div>
+<div class="title-row"><h1>{{ squad.shown }}{{ mark(n) }}</h1><span class="badge {{ state }}">{{ state }}</span></div>
+{% if elsewhere(n) %}<p class="flash elsewhere">🔶 This squad runs on Tokenia <strong>{{ elsewhere(n) }}</strong>, not {{ primary_tokenia() }}: its bots work there, with that Tokenia's plans and folders.</p>{% endif %}
+{% if squad.about %}<p class="muted">{{ squad.about }}</p>{% endif %}
+{% if state == "paused" %}<p class="flash warn">Paused: {{ squad.paused }}{% if blocked %}. {{ blocked }}{% endif %}</p>{% endif %}
+<div class="actions">
+  <a class="button primary" href="#/squad/{{ n }}/bot/new">Add a bot</a>
+  {% if state == "paused" and blocked %}
+  {% elif state == "paused" %}
+    <button data-post="/v/squad/{{ n }}/resume">Resume</button>
+  {% else %}
+    <button data-post="/v/squad/{{ n }}/pause">Pause</button>
+  {% endif %}
+</div>
+
+<section data-refresh="/v/squad/{{ n }}/live" data-every="8">
+{% include "squad_live.html" %}
+</section>
+
+{% if docs %}
+<h2>Documents</h2>
+<ul class="doc-list">
+  {% for d in docs %}
+  <li><a href="#/squad/{{ n }}/doc/{{ d.id }}">📄 {{ d.title }}</a> <span class="small muted">v{{ d.version }} · {{ d.bot }} · {{ d.updated_at | ago }}</span>
+    {% if d.state == "review" %}<span class="badge doc-review">to read</span>{% endif %}</li>
+  {% endfor %}
+</ul>
+<p class="small"><a href="#/squad/{{ n }}/docs">All documents</a></p>
+{% endif %}
+
+{% if links.on and (links.linked or links.others) %}
+<h2>Liaison</h2>
+<p class="small muted">Link this squad with another and their captains talk in a room of their own, with you. Each speaks for its squad there, addressed by the squad's name. <a href="/help/liaison" target="_blank" rel="noopener">How it works</a></p>
+{% if links.linked %}
+<ul class="doc-list">
+  {% for row in links.linked %}
+  <li>🔗 <a href="{{ links.url(row.link.room_id) }}" target="_blank" rel="noopener">{{ squad.shown }}{{ mark(n) }} ↔ {{ row.squad.shown }}{{ mark(row.squad) }}</a>
+    <span class="badge {{ 'open' if row.link.state == 'open' else 'paused' }}">{{ row.link.state }}</span>
+    {% if row.link.state == "open" %}<form data-post="/v/squad/{{ n }}/unlink" class="inline-form"><input type="hidden" name="other" value="{{ row.squad.name }}"><button type="submit" class="plain small" data-confirm="Close it? Click again (its room stays, read-only)">Close</button></form>{% endif %}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% if links.others %}
+<form data-post="/v/squad/{{ n }}/link" class="inline-form">
+  <label>Link with <select name="other">
+    {% for o in links.others %}<option value="{{ o.name }}">{{ o.shown }}{{ text(o.name) }}{% if o.about %}: {{ o.about }}{% endif %}</option>{% endfor %}
+  </select></label>
+  <button type="submit">Link</button>
+</form>
+{% endif %}
+{% endif %}
+
+<details class="panel">
+  <summary>Settings</summary>
+  <form data-post="/v/squad/{{ n }}/settings">
+    <label>Name, as it's written <input name="name" value="{{ squad.shown }}" title="only the case can change: {{ n }} is its address"></label>
+    <label>About <input name="about" value="{{ squad.about or '' }}"></label>
+    <label>Workspace <input name="workspace" value="{{ squad.workspace or '' }}" placeholder="empty: a folder Squads makes for the squad"></label>
+    {% if tokenia %}
+    <label>Tokenia its bots run on
+      <select name="tokenia"{% if tokenia.locked %} disabled{% endif %}>{% for t in tokenia.names %}<option value="{{ t }}"{% if t == tokenia.current %} selected{% endif %}>{{ t }}</option>{% endfor %}</select>
+    </label>
+    {% if tokenia.locked %}<p class="muted small">It changes only while the squad has no bots: their conversations live in {{ tokenia.current }}.</p>{% endif %}
+    {% endif %}
+    <div class="row">
+      <label>Chain: bot-to-bot messages without you before a pause <input name="chain" type="number" min="0" value="{{ squad.limits.chain if "chain" in squad.limits else "" }}" placeholder="default: {{ T.chain }}"></label>
+      <label>Bot turns per hour before a pause <input name="turns_per_hour" type="number" min="0" value="{{ squad.limits.turns_per_hour if "turns_per_hour" in squad.limits else "" }}" placeholder="default: {{ T.turns_per_hour }}"></label>
+    </div>
+    <p class="muted small">0 means no limit; empty, the default.</p>
+    <label>When a Claude or Codex plan's usage limit resets
+      <select name="on_limit">
+        <option value="wait"{% if on_limit == "wait" %} selected{% endif %}>the bots wait for you to write to them</option>
+        <option value="continue"{% if on_limit == "continue" %} selected{% endif %}>the bots carry on by themselves</option>
+      </select>
+    </label>
+    <label>A direct chat with each bot, once the squad has 2 or more
+      <select name="direct_chats">
+        <option value="on"{% if direct_chats %} selected{% endif %}>on: write to a bot in its own chat, no @ needed</option>
+        <option value="off"{% if not direct_chats %} selected{% endif %}>off: no new ones (open chats stay)</option>
+      </select>
+    </label>
+    <button type="submit">Save settings</button>
+  </form>
+</details>
+<details class="panel">
+  <summary>Delete old messages</summary>
+  <p>Deletes the older messages of the room and of the bots' direct chats; their files leave the server with the next server clean-up. The bots keep their own context, so they lose nothing they knew. The latest messages stay, with their threads, and so do the task board and the threads of tasks not done and of conversations still going or waiting for you.</p>
+  <form data-post="/v/squad/{{ n }}/messages">
+    <div class="row">
+      <label>Keep the latest <input name="keep_messages" type="number" min="0" value="{{ T.keep_messages }}"> <span class="small muted">messages (0: none)</span></label>
+    </div>
+    <button type="submit" class="plain danger" data-confirm="Delete them for good?">Delete old messages</button>
+  </form>
+</details>
+<details class="panel danger">
+  <summary>Delete this squad</summary>
+  <p>This removes {{ n }} for good: its bots and their context, its tasks, its files folder, its workspace if Squads made it (one you gave is left as it is), and its room, space and direct chats with their messages and files. Its name is free again afterwards.</p>
+  <form data-post="/v/squad/{{ n }}/delete">
+    <label class="inline-form"><input type="checkbox" name="keep"> Keep its bots' conversations</label>
+    <p class="hint">Kept, they stay in Tokenia, to bring back into a squad or open in a terminal. Imported ones are always kept.</p>
+    <div class="inline-form">
+      <input name="confirm" placeholder="type {{ n }} to confirm" autocomplete="off">
+      <button type="submit" class="plain danger">Delete</button>
+    </div>
+  </form>
+</details>

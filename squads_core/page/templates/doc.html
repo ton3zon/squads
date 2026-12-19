@@ -1,0 +1,57 @@
+{% from "_mark.html" import mark %}
+{% include "_flash.html" %}
+<div class="crumbs"><a href="#/squads">Squads</a> › <a href="#/squad/{{ n }}">{{ n }}</a>{{ mark(n) }} › <a href="#/squad/{{ n }}/docs">Documents</a> › #{{ doc.id }}</div>
+<div class="title-row"><h1>📄 {{ doc.title }}</h1>
+  <span class="badge doc-{{ doc.state }}">{{ {"review": "to read", "seen": "read", "approved": "approved"}[doc.state] or doc.state }}</span></div>
+<p class="muted small">
+  by {{ doc.bot }} · v{{ v }}{% if not latest %} of {{ doc.version }}{% endif %}
+  {% if latest %}· {{ when }}{% if doc.note %} · {{ doc.note }}{% endif %}{% endif %}
+  {% if chat %}· <a href="{{ chat }}" target="_blank" rel="noopener">its thread in the chat</a>{% endif %}
+</p>
+<div class="actions doc-actions">
+  {% if doc.version > 1 %}
+  <span class="versions">
+    {% for k in range(doc.version, 0, -1) %}
+      {% if k == v and not changes %}<strong>v{{ k }}</strong>{% else %}<a href="#/squad/{{ n }}/doc/{{ doc.id }}/v/{{ k }}">v{{ k }}</a>{% endif %}
+    {% endfor %}
+  </span>
+  {% if v > 1 %}
+    {% if changes %}<a class="button" href="#/squad/{{ n }}/doc/{{ doc.id }}{% if not latest %}/v/{{ v }}{% endif %}">Read v{{ v }}</a>
+    {% else %}<a class="button" href="#/squad/{{ n }}/doc/{{ doc.id }}/changes{% if not latest %}/{{ v }}{% endif %}">What changed since v{{ v - 1 }}</a>{% endif %}
+  {% endif %}
+  {% endif %}
+  {% if latest and doc.state != "approved" %}
+  <form data-post="/v/squad/{{ n }}/doc/{{ doc.id }}/approve" class="inline-form">
+    <input type="hidden" name="version" value="{{ v }}">
+    <button type="submit" class="primary" data-confirm="Approve v{{ v }}? {{ doc.bot }} goes ahead">Approve</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if changes %}
+<h2>v{{ v - 1 }} → v{{ v }}</h2>
+{% if lines %}
+<pre class="doc-changes">{% for kind, line in lines %}<span class="{{ kind }}">{{ {"add": "+ ", "del": "- ", "same": "  ", "gap": ""}[kind] }}{{ line }}</span>
+{% endfor %}</pre>
+{% else %}<p class="muted">No changes in the text.</p>{% endif %}
+{% else %}
+<p class="muted small">Point at a part and click 💬 to comment on it, or comment on the whole document below. Your comments go to {{ doc.bot }} in the document's thread.</p>
+<article class="doc-body" data-comment>{{ html }}</article>
+{% endif %}
+
+<form class="panel doc-comment" data-post="/v/squad/{{ n }}/doc/{{ doc.id }}/comment">
+  <input type="hidden" name="version" value="{{ v }}">
+  <label>Comment on the whole document <textarea name="text" rows="3" required></textarea></label>
+  <button class="primary">Send to {{ doc.bot }}</button>
+</form>
+
+<dialog id="doc-comment-dialog">
+  <form data-post="/v/squad/{{ n }}/doc/{{ doc.id }}/comment">
+    <input type="hidden" name="version" value="{{ v }}">
+    <input type="hidden" name="quote">
+    <h3>Comment on this part</h3>
+    <blockquote class="small" data-quote></blockquote>
+    <label>Your comment <textarea name="text" rows="4" required></textarea></label>
+    <div class="actions"><button class="primary">Send to {{ doc.bot }}</button> <button type="button" data-close>Cancel</button></div>
+  </form>
+</dialog>

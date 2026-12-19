@@ -1,0 +1,48 @@
+# Squads: Tuwunel (Matrix homeserver) and Element Web on loopback, and Caddy
+# publishing both on one HTTPS port (65000) to this machine, the local network and the tailnet.
+# Run `squads up` rather than `docker compose up` directly: it renders the configs first, into the
+# state folder (~/.local/share/squads/matrix), which is this file's project directory.
+# Versions are pinned: Element's patch (patch-element.py) is matched to Element's code, and a
+# Tuwunel upgrade can migrate its database. Raise them together with a test of the patch.
+name: squads
+
+services:
+  tuwunel:
+    image: ghcr.io/matrix-construct/tuwunel:v2.1.0
+    restart: unless-stopped
+    # Host networking so Tuwunel can reach Squads core on 127.0.0.1 (appservice pushes).
+    # It still listens on 127.0.0.1:8008 only (see templates/tuwunel.toml).
+    network_mode: host
+    # A first boot after an upgrade can run a migration that must not be killed.
+    stop_grace_period: 30m
+    environment:
+      TUWUNEL_CONFIG: /etc/tuwunel/tuwunel.toml
+    volumes:
+      - ./.generated/tuwunel.toml:/etc/tuwunel/tuwunel.toml:ro
+      - ./secrets:/etc/tuwunel/secrets:ro
+      - ./appservices:/etc/tuwunel/appservices:ro
+      - tuwunel-db:/var/lib/tuwunel
+
+  element:
+    image: vectorim/element-web:v1.12.36   # AGPL-3.0; Squads serves a few of its files patched
+    restart: unless-stopped
+    ports:
+      # The image advertises 8080, but its nginx listens on 80. Loopback only;
+      # Caddy serves its config.json and the .well-known file per address.
+      - "127.0.0.1:8009:80"
+
+  caddy:
+    image: caddy:2.11.9
+    restart: unless-stopped
+    # Host networking: listens on :65000 and reaches Tuwunel and Element on 127.0.0.1.
+    network_mode: host
+    volumes:
+      - ./.generated/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./.generated/element:/srv/element:ro   # Element's patched files (patch-element.py)
+      - caddy-data:/data     # holds the local CA; keep it, or every device must trust a new one
+      - caddy-config:/config
+
+volumes:
+  tuwunel-db:
+  caddy-data:
+  caddy-config:

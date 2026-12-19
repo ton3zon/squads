@@ -1,0 +1,119 @@
+{% set n = squad.name %}
+<h2>Bots</h2>
+{% if bots %}
+<table>
+  <tr><th>Bot</th><th class="wide">Agent</th><th>Now</th><th></th></tr>
+  {% for row in bots %}{% set b = row.bot %}
+  <tr>
+    <td>
+      <a href="#/squad/{{ n }}/bot/{{ b.name }}"><strong>{{ b.shown }}</strong></a>
+      {% if b.captain %}<span class="badge captain">captain</span>{% endif %}
+      {% if b.dm_room %}<a class="small" href="/#/room/{{ b.dm_room }}" target="_blank" rel="noopener" title="Your direct chat with {{ b.shown }}">chat</a>{% endif %}
+      {% if b.role %}<div class="small">{{ b.role }}</div>{% endif %}
+      {% if b.about %}<div class="small muted">{{ b.about }}</div>{% endif %}
+    </td>
+    <td class="wide small">{{ b.agent }}/{{ b.model }}<div class="muted">access {{ b.access }}{% if row.abilities %} · {{ row.abilities }}{% endif %}{% if row.tools %} · {{ row.tools }}{% endif %}</div>
+      {% if row.context %}<div class="gauge{% if row.context.share >= 85 %} full{% endif %}" title="context: {{ row.context.used }} of {{ row.context.window }} tokens, as its last turn left it{% if row.context.share >= 85 %}. !compact {{ b.name }} in the room frees room{% endif %}"><span data-width="{{ [row.context.share, 100] | min }}"></span></div><span class="muted">context {{ row.context.share }}% · {{ row.context.used }} of {{ row.context.window }}</span>{% endif %}</td>
+    <td>
+      {% if row.in_terminal %}<span class="badge paused" title="open with tokenia open: its messages wait until you close it">in your terminal</span>{% if row.queued %} <span class="small muted">{{ row.queued }} waiting</span>{% endif %}
+      {% elif row.waiting %}<span class="badge paused" title="its next turn waits {{ row.waiting }}">waits</span> <span class="small muted">{{ row.waiting }}</span>
+      {% elif row.working %}<span class="badge working">working</span> <span class="small muted">{{ row.since | ago }}</span>
+      {% elif row.queued %}<span class="badge queued">{{ row.queued }} queued</span>
+      {% else %}<span class="small muted">idle</span>{% endif %}
+    </td>
+    <td class="buttons">
+        {% if row.working or row.queued or row.waiting %}<button class="small" data-post="/v/squad/{{ n }}/bot/{{ b.name }}/stop">Stop</button>{% endif %}
+        {% if not b.captain and row.can_lead %}<button class="small" data-post="/v/squad/{{ n }}/bot/{{ b.name }}/captain">Make captain</button>{% endif %}
+        <button class="small" data-post="/v/squad/{{ n }}/bot/{{ b.name }}/reset" data-confirm="Forget its context?">Reset</button>
+      <button type="button" class="small danger" data-remove="{{ b.name }}" data-squad="{{ n }}"{% if b.imported %} data-imported{% endif %}>Remove</button>
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No bots yet. The first one you add that can lead (not a Cursor bot) becomes the captain.</p>
+{% endif %}
+
+<h2>Tasks</h2>
+{% if tasks %}
+<table>
+  <tr><th>Task</th><th>State</th><th></th></tr>
+  {% for t in tasks %}
+  <tr>
+    <td>#{{ t.id }} {{ t.title }}<div class="small muted">by {{ t.created_by }} · {{ t.updated_at | ago }}{% if t.note %} · {{ t.note }}{% endif %}</div></td>
+    <td><span class="badge {{ t.state }}">{{ t.state }}</span>{% if t.owner %} <span class="small">{{ t.owner }}</span>{% endif %}</td>
+    <td class="buttons">
+      {% if state == "open" %}
+      <form data-post="/v/squad/{{ n }}/task/{{ t.id }}/assign" class="inline-form">
+        <select name="owner" aria-label="give it to">
+          {% for name in bot_names %}<option value="{{ name }}"{% if name == t.owner %} selected{% endif %}>{{ name }}</option>{% endfor %}
+        </select>
+        <button type="submit" class="small plain">Give</button>
+        <button class="small danger" data-post="/v/squad/{{ n }}/task/{{ t.id }}/cancel" data-confirm="Cancel it?">Cancel</button>
+      </form>
+      {% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No open tasks.</p>
+{% endif %}
+{% if done %}<p class="small muted">{{ done }} done.</p>{% endif %}
+
+{% if wakes %}
+<h2>Wakes</h2>
+<table>
+  <tr><th>Bot</th><th>Next</th><th class="wide">Note</th><th></th></tr>
+  {% for row in wakes %}{% set w = row.wake %}
+  <tr>
+    <td>{{ w.bot }} <span class="small muted">#{{ w.id }}</span></td>
+    <td class="small">{{ row.at }} <span class="muted">({{ w.due | ago }})</span>{% if row.every %}<div class="muted">every {{ row.every }}{% if row.until %} until {{ row.until }}{% endif %}</div>{% endif %}</td>
+    <td class="wide small">{{ w.note }}</td>
+    <td class="buttons"><button class="small danger" data-post="/v/squad/{{ n }}/wake/{{ w.id }}/cancel" data-confirm="Cancel this wake?">Cancel</button></td>
+  </tr>
+  {% endfor %}
+</table>
+{% endif %}
+
+<h2>Conversations between bots</h2>
+{% if talks %}
+<table>
+  <tr><th>Conversation</th><th>Messages</th><th class="wide">Outcome</th></tr>
+  {% for row in talks %}{% set c = row.c %}
+  <tr>
+    <td>💬 #{{ c.id }} <a href="{{ row.href }}" target="_blank" rel="noopener">{{ c.topic }}</a>
+      <div class="small muted">{% if c.kind == "ask" %}private question · {% endif %}{{ row.members }} · {{ row.when }}{% if c.reason %} · budget: {{ c.reason }}{% endif %}</div></td>
+    <td class="small">{{ c.used }}/{{ c.budget }}{% for e in c.extended %}<div class="muted" title="{{ e.why }}">extended by {{ e.bot }}</div>{% endfor %}</td>
+    <td class="wide small">
+      {% if c.state == "open" %}<span class="badge working">open</span>
+      {% elif c.state == "held" %}<span class="badge blocked">asks you</span> {{ c.summary }}
+      {% else %}{% if c.by == "squads" %}<span class="muted">ran out:</span> {% endif %}{{ c.summary }}{% endif %}
+    </td>
+  </tr>
+  {% endfor %}
+</table>
+{% if habits %}
+<p class="small muted">Per bot, over the last {{ T.page_talk_history }}:
+{% for h in habits %}<br><strong>{{ h.bot }}</strong>: in {{ h.talks }}, opened {{ h.opened }}, {{ h.average }} messages each, {{ h.extended }} extension{{ "s" if h.extended != 1 else "" }}{% endfor %}</p>
+{% endif %}
+{% else %}
+<p class="muted">No conversations between bots yet.</p>
+{% endif %}
+
+<h2>Recent turns</h2>
+{% if turns %}
+<table>
+  <tr><th>Bot</th><th>Started</th><th>How it ended</th><th class="wide">Tokens</th></tr>
+  {% for t in turns %}
+  <tr>
+    <td>{{ t.bot }}{% if t.asker %} <span class="small muted">(question from {{ t.asker }})</span>{% endif %}</td>
+    <td class="small">{{ t.started_at | ago }}</td>
+    <td><span class="badge {{ 'working' if t.status == 'running' else ('blocked' if t.status == 'failed' else '') }}">{{ t.status }}</span></td>
+    <td class="wide small">{{ "{:,}".format(t.total_tokens) if t.total_tokens else "" }}</td>
+  </tr>
+  {% endfor %}
+</table>
+{% else %}
+<p class="muted">No turns yet.</p>
+{% endif %}

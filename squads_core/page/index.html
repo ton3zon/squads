@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Squads</title>
+  <link rel="stylesheet" href="/squads/static/app.css">
+  <script src="/squads/static/app.js" defer></script>
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#/squads">Squads</a>
+    <nav>
+      <a href="#/squads">Squads</a>
+      <a href="#/needs">Needs you <span id="needs-count" class="badge" hidden></span></a>
+      <a href="#/status">Status</a>
+      <a href="#/accounts" id="nav-accounts" hidden>Accounts</a>
+      <a href="/help/" target="_blank" rel="noopener">Manual</a>
+    </nav>
+    <span id="who" class="muted small" title="signed in as"></span>
+    <button id="signout" class="link" type="button" hidden>Sign out</button>
+  </header>
+  <main id="main"><p class="muted">Loading…</p></main>
+
+  <template id="login">
+    <section class="panel narrow">
+      <h1>Sign in</h1>
+      <p class="muted">With your Matrix account. Only Squads accounts can use this page; the admin makes them.</p>
+      <form id="login-form">
+        <label>User <input name="user" autocomplete="username" required></label>
+        <label>Password <input name="password" type="password" autocomplete="current-password" required></label>
+        <p class="flash warn" id="login-error" hidden></p>
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+  </template>
+
+  <!-- Removing a bot: outside <main>, so the bot table's refresh can't reset it. -->
+  <dialog id="remove-bot">
+    <form data-post="">
+      <h2>Remove <span data-name></span>?</h2>
+      <p>It leaves the squad and its room, and its open tasks are open again.</p>
+      <label class="inline-form"><input type="checkbox" name="keep"> Keep its conversation</label>
+      <p class="hint" data-hint></p>
+      <div class="actions">
+        <button type="submit" class="plain danger-solid">Remove</button>
+        <button type="button" data-close>Cancel</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

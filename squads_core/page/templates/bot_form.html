@@ -1,0 +1,79 @@
+{% include "_flash.html" %}
+{% set n = squad.name %}
+<div class="crumbs"><a href="#/squads">Squads</a> › <a href="#/squad/{{ n }}">{{ squad.shown }}</a> › {{ bot.shown if bot else "new bot" }}</div>
+<h1>{{ ("Edit " ~ bot.shown) if bot else ("Add a bot to " ~ squad.shown) }}</h1>
+<form data-post="/v/squad/{{ n }}/bot/{{ bot.name if bot else 'new' }}" class="panel">
+  {% if not bot %}
+  <label>Name <input name="name" value="{{ values.name }}" required pattern="[A-Za-z0-9][A-Za-z0-9\-]{0,31}" placeholder="Dev" title="letters, digits and dashes; shown as you write it"></label>
+  <p class="small muted">Everyone writes @name to talk to it, in any case.</p>
+  {% else %}
+  <label>Name, as it's written <input name="name" value="{{ values.name }}" title="only the case can change: @{{ bot.name }} is its address"></label>
+  {% endif %}
+  {% if can_import %}
+  <details class="import"{% if values.session %} open{% endif %}>
+    <summary>Or carry on a conversation from an agent's CLI</summary>
+    <label>Conversation <input name="session" value="{{ values.session }}" placeholder="claude:1389…, codex:01a2…, cursor:…, opencode:ses_…" pattern="(claude|codex|cursor|opencode):[A-Za-z0-9_\-]+" autocomplete="off"></label>
+    <p class="hint">The id after the agent's name, as <code>claude --resume</code>, <code>codex resume</code> or <code>tokenia sessions</code> shows it. Quit that CLI first: the bot takes the conversation over, and goes on in the folder it ran in unless you set a workspace below (OpenCode needs one). The agent is the conversation's; pick a model of that agent below, or any, for its default. Removing the bot later leaves the conversation in the CLI.</p>
+  </details>
+  {% endif %}
+  {% if catalog %}
+  <label>{{ "Model" if bot else "Agent and model" }}
+    <select name="model" required>
+      {% for agent, models in catalog | dictsort %}
+      <optgroup label="{{ agent }}">
+        {% for m in models %}<option value="{{ agent }}/{{ m }}"{% if values.model == agent ~ "/" ~ m %} selected{% endif %}>{{ agent }} · {{ m }}</option>{% endfor %}
+      </optgroup>
+      {% endfor %}
+    </select>
+  </label>
+  {% else %}
+  <p class="flash warn">Tokenia didn't answer, so type the agent and model.</p>
+  <div class="row">
+    <label>Agent <input name="agent" value="{{ values.agent }}" placeholder="claude, codex, cursor, opencode" required{% if bot %} readonly{% endif %}></label>
+    <label>Model <input name="model_text" value="{{ values.model_text }}" placeholder="optional"></label>
+  </div>
+  {% endif %}
+  {% if bot %}<p class="hint">A new model keeps the bot's context. The agent ({{ bot.agent }}) can't change: for another agent, remove this bot and add a new one.</p>
+  {% else %}<p class="hint">The agent can't change later, since its context stays with it. The model can.</p>{% endif %}
+  <fieldset>
+    <legend>Access</legend>
+    {% for a in access %}
+    <label><input type="radio" name="access" value="{{ a }}"{% if values.access == a %} checked{% endif %}> <span><strong>{{ a }}</strong> <span class="muted small">{{ access_help[a] }}</span></span></label>
+    {% endfor %}
+  </fieldset>
+  <div class="row">
+    <label>Role in the squad <input name="role" value="{{ values.role }}" placeholder="backend, reviewer, …"></label>
+    <label>Good at <input name="about" value="{{ values.about }}" placeholder="React, tests, careful reviews, …"></label>
+  </div>
+  <p class="hint">Both go in the list of the squad that every bot sees. The captain uses them to decide who gets which task, and the others to know whom to ask. The role also tells this bot what its own job is.</p>
+  {% if values.captain and bot and bot.captain %}
+    <p><span class="badge captain">captain</span> <span class="small muted">To change the captain, make another bot captain.</span></p>
+  {% else %}
+    <label class="inline-form"><input type="checkbox" name="captain"{% if values.captain or (not bot and not has_captain) %} checked{% endif %}> Make it the captain{% if not bot and not has_captain %} (the squad has none yet){% endif %}</label>
+  {% endif %}
+  <label>Prompt <span class="muted small">(optional: standing instructions for this bot, added after what Squads tells every bot; not a message)</span>
+    <textarea name="prompt" maxlength="100000">{{ values.prompt }}</textarea></label>
+  <div class="row">
+    <label>Workspace <input name="workspace" value="{{ values.workspace }}" placeholder="empty: the squad's"></label>
+    <label>Extra folders <input name="scope" value="{{ values.scope }}" placeholder="/path/one, ~/path/two"></label>
+  </div>
+  <p class="hint">Full paths on this machine (or ~/…). The workspace is where the bot works; extra folders are others it may use.</p>
+  {% if tools %}
+  <fieldset class="tools">
+    <legend>Tools</legend>
+    <input type="hidden" name="tools_shown" value="{{ tools.rows | selectattr('on') | rejectattr('bound') | map(attribute='name') | join(',') }}">
+    <label><input type="radio" name="tools_mode" value="default"{% if tools.default %} checked{% endif %}> <span><strong>Its model's defaults</strong> <span class="muted small">{% if tools.new %}what Tokenia gives the model you pick{% else %}now {{ tools.defaults | join(", ") or "none" }}{% endif %}</span></span></label>
+    <label><input type="radio" name="tools_mode" value="chosen"{% if not tools.default %} checked{% endif %}> <span><strong>Just these</strong></span></label>
+    <div class="tool-list">
+      {% for t in tools.rows %}
+      <label class="inline-form{% if t.taken %} taken{% endif %}"><input type="checkbox" name="tool:{{ t.name }}"{% if t.on %} checked{% endif %}{% if t.bound or t.taken %} disabled{% endif %}> <span><code>{{ t.name }}</code> <span class="muted small">{% if t.bound %}bound to it outside Squads (a channel): kept{% elif t.taken %}one bot at a time: {{ t.taken }} has it{% else %}{{ t.about }}{% if t.own %} · a custom server{% endif %}{% if t.exclusive %} · one bot at a time{% endif %}{% endif %}</span></span></label>
+      {% endfor %}
+    </div>
+  </fieldset>
+  <p class="hint">Tool servers Tokenia offers. Ticking or unticking one picks "Just these"; a change applies at the bot's next turn. Squads' own tools come with every bot. A server that is one identity (a Telegram account, a mailbox) is for one bot at a time: free again once that bot no longer has it.</p>
+  {% endif %}
+  <div class="actions">
+    <button type="submit">{{ "Save" if bot else "Add the bot" }}</button>
+    <a class="button" href="#/squad/{{ n }}">Back</a>
+  </div>
+</form>

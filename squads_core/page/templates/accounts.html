@@ -1,0 +1,83 @@
+{% include "_flash.html" %}
+<h1>Accounts</h1>
+<p class="muted">The people who use Squads. Each signs in to Element and this page with their own name and
+password, and sees only their own squads. Every change here asks for <strong>your</strong> password: Squads
+signs in as you for that one change, and Tuwunel does it with your admin rights.</p>
+<table class="list">
+  <thead><tr><th>Account</th><th>Squads</th><th>State</th><th></th></tr></thead>
+  <tbody>
+  {% for r in rows %}
+    {% set a = r.account %}
+    <tr>
+      <td><strong>{{ a.name }}</strong><div class="muted small">{{ a.mxid }}</div></td>
+      <td>{{ r.squads | join(", ") or "—" }}{% if all_tokenias %}<div class="muted small">on {{ r.tokenias | join(", ") or "no Tokenia" }}</div>{% endif %}</td>
+      <td>{% if r.admin %}<span class="badge open">admin</span>{% elif a.suspended_at %}<span class="badge paused">suspended</span>{% else %}<span class="badge open">active</span>{% endif %}</td>
+      <td>
+      {% if not r.admin %}
+        <details class="panel small">
+          <summary>Change…</summary>
+          <form data-post="/v/account/{{ a.name }}/password">
+            <label>New password <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+            <label>Your password <input name="admin_password" type="password" autocomplete="current-password" required></label>
+            <button type="submit">Set password</button>
+          </form>
+          {% if all_tokenias %}
+          <form data-post="/v/account/{{ a.name }}/tokenias">
+            <input type="hidden" name="tokenias_shown" value="1">
+            <p class="hint">The Tokenias its squads may run on. Taking one away pauses its squads there; allowing it again resumes them.</p>
+            <div class="row">{% for t in all_tokenias %}<label class="inline-form"><input type="checkbox" name="tokenia:{{ t }}"{% if t in r.tokenias %} checked{% endif %}> {{ t }}{% if t in as_admin %} <span class="badge warn" title="This Tokenia runs as your Linux user, or as root: its bots can read your files">runs as you</span>{% endif %}</label>{% endfor %}</div>
+            {% if as_admin %}{% include "_as_admin.html" %}{% endif %}
+            <label>Your password <input name="admin_password" type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="plain">Save Tokenias</button>
+          </form>
+          {% endif %}
+          <form data-post="/v/account/{{ a.name }}/{{ 'unsuspend' if a.suspended_at else 'suspend' }}">
+            {% if a.suspended_at %}
+            <p class="hint">Suspended since {{ a.suspended_at | ago }}. Unsuspending lets it sign in again and resumes the squads its suspension paused.</p>
+            {% else %}
+            <p class="hint">Suspended, it can't sign in anywhere (Element or this page) until you unsuspend it. Its squads pause.</p>
+            {% endif %}
+            <label>Your password <input name="admin_password" type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="plain">{{ "Unsuspend" if a.suspended_at else "Suspend" }}</button>
+          </form>
+          <form data-post="/v/account/{{ a.name }}/delete" class="danger">
+            <p class="hint">Deleting removes everything, for good: its control room, and
+            {% if r.squads %}its squads <strong>{{ r.squads | join(", ") }}</strong> with their bots, context, tasks and rooms{% else %}any squads it has{% endif %}. Its Matrix account is deactivated: its name stays taken.</p>
+            <label>Type <strong>{{ a.name }}</strong> <input name="confirm" autocomplete="off" required></label>
+            <label>Your password <input name="admin_password" type="password" autocomplete="current-password" required></label>
+            <button type="submit" class="plain danger" data-confirm="Delete everything? Click again">Delete</button>
+          </form>
+        </details>
+      {% endif %}
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% if purge[0] or purge[1] %}
+<form data-post="/v/account/server/purge" class="panel">
+  <p>Deleted squads and messages leave rooms ({{ purge[0] }}) and files ({{ purge[1] }}) in the server's storage. Their text is already gone; this removes the rest. It also happens with your next change here.</p>
+  <div class="inline-form">
+    <input name="admin_password" type="password" placeholder="your password" autocomplete="current-password" required>
+    <button type="submit" class="plain">Clean up the server</button>
+  </div>
+</form>
+{% endif %}
+<details class="panel"{% if rows | length < 2 %} open{% endif %}>
+  <summary>Create an account</summary>
+  <form data-post="/v/accounts">
+    <div class="row">
+      <label>Name <input name="name" required pattern="[a-z0-9][a-z0-9._\-]{1,31}" placeholder="alice" title="lowercase letters, digits, dots, dashes and underscores" autocomplete="off"></label>
+      <label>Password <input name="password" type="password" minlength="8" autocomplete="new-password" required></label>
+    </div>
+    <p class="hint">They sign in as <code>name</code> (or <code>@name:{{ server }}</code>) with this password. A control room is made for them.</p>
+    {% if all_tokenias %}
+    <input type="hidden" name="tokenias_shown" value="1">
+    <p class="hint">The Tokenias its squads may run on:</p>
+    <div class="row">{% for t in all_tokenias %}<label class="inline-form"><input type="checkbox" name="tokenia:{{ t }}"{% if t == primary %} checked{% endif %}> {{ t }}{% if t in as_admin %} <span class="badge warn" title="This Tokenia runs as your Linux user, or as root: its bots can read your files">runs as you</span>{% endif %}</label>{% endfor %}</div>
+    {% endif %}
+    {% if as_admin %}{% include "_as_admin.html" %}{% endif %}
+    <label>Your password <input name="admin_password" type="password" autocomplete="current-password" required></label>
+    <button type="submit">Create account</button>
+  </form>
+</details>
