@@ -220,7 +220,8 @@ using Squads, 50–69 reference, 70–99 running and extending) and the slug is 
 (`/help/<slug>`). The first `# ` line is the chapter's title. Changes show at once, with no restart.
 Five markers are filled in from the code: `<!-- commands -->` (the `help` list),
 `<!-- tools:squads -->`, `<!-- tools:crew -->`, `<!-- tools:gate -->` (the bots' tools) and
-`<!-- settings -->` (the [Settings](/help/settings) list).
+`<!-- settings -->` (the [Settings](/help/settings) list). `python -m squads_core.site <folder>` builds
+the same chapters as a website, with a front page, as published on GitHub Pages.
 
 ## Tests
 

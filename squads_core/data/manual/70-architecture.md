@@ -83,7 +83,7 @@ run at once across all bots, and the user's turns go first.
 | `squads_core/toolbox.py` | The gateway's tool servers, for each bot's `tools` |
 | `squads_core/config.py`, `tuning.py` | The config (`core.toml`), and Squads' numbers with their defaults ([Settings](/help/settings)) |
 | `squads_core/cli.py`, `app.py`, `paths.py` | The `squads` command; Squads core starting up; where its files are |
-| `squads_core/site.py` | The manual as a static website (`python -m squads_core.site <folder>`) |
+| `squads_core/site.py` | The project's website: a front page and this manual (`python -m squads_core.site <folder>`; GitHub Pages builds it) |
 | `squads_core/markdown.py` | Markdown to the HTML of a Matrix message |
 | `squads_core/data/skills/` | What every bot is told (`squads/SKILL.md`) and what captains are told (`crew/SKILL.md`) |
 | `squads_core/data/manual/` | This manual |

@@ -33,7 +33,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/ton3zon/squads"
-Documentation = "https://ton3zon.github.io/squads/"
+Documentation = "https://ton3zon.github.io/squads/manual/"
 Tokenia = "https://github.com/ton3zon/tokenia"
 
 [project.optional-dependencies]

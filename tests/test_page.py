@@ -688,19 +688,26 @@ async def test_the_gauge_and_numbers_on_the_squad_page(env, monkeypatch):
 
 
 async def test_the_manual_builds_as_a_website(tmp_path):
-    """The same chapters as /help, with the commands and tools filled in and links that work from any
-    address: no /help/ link and no marker is left."""
+    """A front page, and the same chapters as /help under manual/, with the commands and tools filled in
+    and links that work from any address: no /help/ link and no marker is left."""
     import re
 
     from squads_core import site
     from squads_core.paths import MANUAL
     pages = await site.build(tmp_path / "site")
     chapters = list(MANUAL.glob("*.md"))
-    assert len(pages) == len(chapters) + 2  # each chapter, the front page and "everything"
-    everything = (tmp_path / "site" / "all" / "index.html").read_text()
+    assert len(pages) == len(chapters) + 3  # the site's front page; each chapter, the manual's first and "everything"
+    front = (tmp_path / "site" / "index.html").read_text()
+    assert 'href="manual/"' in front and "pipx install git+https://github.com/ton3zon/squads" in front
+    everything = (tmp_path / "site" / "manual" / "all" / "index.html").read_text()
     assert "<!--" not in everything.replace("<!doctype", "") and "task_update" in everything
     for page in pages:
         assert not re.search(r'href="/(help|squads)/', page.read_text()), page
-    assert 'href="../settings/"' in (tmp_path / "site" / "running" / "index.html").read_text()
-    assert (tmp_path / "site" / "app.css").exists()
-    assert "Source code</a>" in everything and "The Squads page" in everything  # only the link is renamed
+    assert 'href="../settings/"' in (tmp_path / "site" / "manual" / "running" / "index.html").read_text()
+    assert (tmp_path / "site" / "manual" / "app.css").exists()
+    assert '<a href="../../">Squads</a>' in everything and "The Squads page" in everything  # only the link changes
+    (tmp_path / "other").mkdir()
+    (tmp_path / "other" / "notes.txt").write_text("mine")
+    with pytest.raises(SystemExit, match="isn't an earlier build"):
+        await site.build(tmp_path / "other")
+    await site.build(tmp_path / "site")  # an earlier build is replaced

@@ -73,7 +73,7 @@ squads up --registration          # the Matrix stack, with registration on for y
 
 `squads status` says what runs and what's missing; `squads logs` follows the log. Backups run nightly
 (`squads backup`). The manual is served at `https://<this machine>:65000/help/`, is online at
-<https://ton3zon.github.io/squads/>, and its chapters are in
+<https://ton3zon.github.io/squads/manual/>, and its chapters are in
 [squads_core/data/manual/](squads_core/data/manual/).
 
 ## Security
