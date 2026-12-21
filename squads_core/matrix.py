@@ -28,6 +28,8 @@ from .polls import RESPONSES as POLL_RESPONSES
 from .registry import Registry
 from .tuning import T
 
+NOT_FOR_BOTS = "squads.not_for_bots"  # in a notice's content: the bots' `read` leaves it out
+
 log = logging.getLogger("squads.matrix")
 
 CONTROL_ALIAS = "squads-control"
@@ -391,12 +393,15 @@ class Matrix:
                 log.warning("leaving %s: %s", room_id, e)
 
     async def notice(self, room_id: str, text: str, mention: str | None = None,
-                     thread: str | None = None, mentions: list[str] | None = None) -> str:
+                     thread: str | None = None, mentions: list[str] | None = None, for_bots: bool = True) -> str:
         """Post as Squads; returns the event id. With `mention`, it is a plain message that mentions
-        that user, because Matrix never notifies for notices, not even when they mention someone."""
+        that user, because Matrix never notifies for notices, not even when they mention someone.
+        `for_bots=False`: a notice for the user only, left out of what bots read (`messages`)."""
         if not mention:
             content = {"msgtype": "m.notice", "body": text, "format": "org.matrix.custom.html",
                        "formatted_body": markdown.render(text)}
+            if not for_bots:
+                content[NOT_FOR_BOTS] = True
             if mentions:  # who it's about (e.g. a bot, for routing); a notice notifies nobody
                 content["m.mentions"] = {"user_ids": mentions}
             if thread:
@@ -449,7 +454,8 @@ class Matrix:
 
     async def messages(self, room_id: str, thread: str | None = None, limit: int = 20) -> list[dict]:
         """Recent messages, oldest first: the room's main timeline, or one thread (its root first).
-        Edits are folded into the message they edit."""
+        Edits are folded into the message they edit. Deleted messages and Squads' notices for the user
+        only are left out: this is what bots read."""
         if thread:
             data = await self.bot.api.request(Method.GET, Path.v1.rooms[room_id].relations[thread]["m.thread"],
                                               query_params={"dir": "b", "limit": str(limit)})
@@ -468,6 +474,8 @@ class Matrix:
                 continue
             if e.get("room_id", room_id) != room_id:  # only this room's, whatever the server sends
                 continue
+            if not e.get("content") or (e.get("unsigned") or {}).get("redacted_because") or e["content"].get(NOT_FOR_BOTS):
+                continue  # deleted (its content is gone), or not for the bots
             rel = e.get("content", {}).get("m.relates_to") or {}
             if rel.get("rel_type") == "m.replace":
                 edits.setdefault(rel.get("event_id"), e["content"].get("m.new_content") or {})

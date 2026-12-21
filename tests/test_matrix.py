@@ -145,3 +145,32 @@ async def test_a_thread_read_keeps_to_its_room(tmp_path):
     matrix.appservice.intent.api = SimpleNamespace(request=request)
     got = await matrix.messages("!room:x", thread="$root")
     assert [e["content"]["body"] for e in got] == ["mine"]
+
+
+async def test_bots_dont_read_deleted_messages_or_notices_for_the_user(tmp_path):
+    """A file the user deleted leaves no trace in what bots read: not its empty message, not Squads'
+    notice about it."""
+    from squads_core.matrix import NOT_FOR_BOTS
+    matrix, reg, w = world(tmp_path, [])
+    chunk = [  # newest first, as the server sends them
+        {"type": "m.room.message", "event_id": "$4", "room_id": "!room:x", "sender": "@squads:squads.local",
+         "content": {"msgtype": "m.notice", "body": "🗑 Deleted `secret.png`: no bot got it.", NOT_FOR_BOTS: True}},
+        {"type": "m.room.message", "event_id": "$3", "room_id": "!room:x", "sender": MAYA, "content": {},
+         "unsigned": {"redacted_because": {"type": "m.room.redaction"}}},
+        {"type": "m.room.message", "event_id": "$2", "room_id": "!room:x", "sender": MAYA,
+         "content": {"msgtype": "m.text", "body": "hello"}}]
+
+    async def request(method, path, query_params=None):
+        return {"chunk": chunk}
+    matrix.appservice.intent.api = SimpleNamespace(request=request)
+    sent = []
+
+    async def send(room, kind, content):
+        sent.append(content)
+        return "$n"
+    matrix.appservice.intent.send_message_event = send
+    got = await matrix.messages("!room:x")
+    assert [e["event_id"] for e in got] == ["$2"]
+    await matrix.notice("!room:x", "for the user", for_bots=False)
+    await matrix.notice("!room:x", "for everyone")
+    assert sent[0][NOT_FOR_BOTS] is True and NOT_FOR_BOTS not in sent[1]

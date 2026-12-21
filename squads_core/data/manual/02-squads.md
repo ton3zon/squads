@@ -111,7 +111,8 @@ with that mark is deleted with its squad.
   own tools. Files over 50 MB aren't passed on.
 - **Sent one by mistake?** Delete its message in Element (**Remove**). Squads deletes its copy from the
   squad's files folder, and the file leaves the server with the next server clean-up (see
-  [Old messages](#old-messages)). If no bot has had it yet, it goes to nobody. A bot that has
+  [Old messages](#old-messages)). If no bot has had it yet, it goes to nobody, and a bot reading the
+  room later sees neither the deleted message nor Squads' note about it. A bot that has
   had it can't unread it, but it's told at its next turn that you deleted it, to leave it out of its
   work.
 - **A file sent alone that waits more than 30 minutes** goes to nobody: Squads deletes its copy

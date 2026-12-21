@@ -65,7 +65,7 @@ class FakeMatrix:
                     return outer.media[url]
         self.appservice = AS
 
-    async def notice(self, room_id, text, mention=None, thread=None, mentions=None):
+    async def notice(self, room_id, text, mention=None, thread=None, mentions=None, for_bots=True):
         (self.alerts if room_id == self.control_room else self.notices).append(text)
         if mention:
             assert room_id == self.control_room and mention == USER
@@ -244,7 +244,7 @@ class AccountsMatrix(SquadMatrix):
             self.registry.save_account(account)
         return account.control_room
 
-    async def notice(self, room_id, text, mention=None, thread=None, mentions=None):
+    async def notice(self, room_id, text, mention=None, thread=None, mentions=None, for_bots=True):
         self.to.append((room_id, mention, text))
         return "$n"
 
@@ -348,7 +348,7 @@ class ServiceMatrix:
     async def remove_rooms(self, room_ids, name, user=None):
         self.calls.append(("remove", tuple(room_ids), name))
 
-    async def notice(self, room_id, text, mention=None, thread=None, mentions=None):
+    async def notice(self, room_id, text, mention=None, thread=None, mentions=None, for_bots=True):
         self.calls.append(("notice", room_id, text))
         return "$n"
 

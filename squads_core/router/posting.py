@@ -158,7 +158,8 @@ class Posting:
                 found = None
             if found:
                 await self._delete_kept(found, squad)
-                await self.matrix.notice(room, f"🗑 Deleted `{found.name}`: no bot got it.", thread=place[1])
+                await self.matrix.notice(room, f"🗑 Deleted `{found.name}`: no bot got it.", thread=place[1],
+                                         for_bots=False)
             return
         key = f"{SENT_FILE}{squad.name}/{event}"
         raw = self.registry.get(key)
@@ -181,7 +182,7 @@ class Posting:
             told.append(bot)
         await self.matrix.notice(room, f"🗑 Deleted `{sent.get('name')}` from the squad's files." + (
             f" {', '.join(told)} got it already: told to leave it out, at {'its' if len(told) == 1 else 'their'} "
-            "next turn." if told else ""))
+            "next turn." if told else ""), for_bots=False)
 
     def _gone_files(self, squad: str, bot: str) -> list[str]:
         try:
