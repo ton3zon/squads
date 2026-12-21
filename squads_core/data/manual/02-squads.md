@@ -109,6 +109,13 @@ with that mark is deleted with its squad.
 - **A file with a caption** goes at once, to whoever the caption addresses.
 - The bot gets a line like `[file: report.pdf, 2 MB, at /home/…/report.pdf]` and opens it with its
   own tools. Files over 50 MB aren't passed on.
+- **Sent one by mistake?** Delete its message in Element (**Remove**). Squads deletes its copy from the
+  squad's files folder, and the file leaves the server with the next server clean-up (see
+  [Old messages](#old-messages)). If no bot has had it yet, it goes to nobody. A bot that has
+  had it can't unread it, but it's told at its next turn that you deleted it, to leave it out of its
+  work.
+- **A file sent alone that waits more than 30 minutes** goes to nobody: Squads deletes its copy
+  when you next write there (its message stays in the room).
 
 Bots send files back with their `post_file` tool: images show in the chat, Markdown files as shared
 documents, other files as downloads, up to 50 MB. A file comes from the bot's workspace, its extra

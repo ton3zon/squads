@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .keys import BOARD, MARKED, RESUMED
+from .keys import BOARD, GONE_FILES, MARKED, RESUMED, SENT_FILE
 from .mxids import localpart
 
 SCHEMA = """
@@ -519,6 +519,9 @@ class Registry:
         with self.db:
             self.db.execute("delete from turns where project = ?", (name,))
             self.db.execute("delete from kv where key in (?, ?, ?)", (BOARD + name, RESUMED + name, MARKED + name))
+            for prefix in (SENT_FILE, GONE_FILES):  # `/` is in no squad's name
+                self.db.execute("delete from kv where substr(key, 1, ?) = ?", (len(prefix) + len(name) + 1,
+                                                                              f"{prefix}{name}/"))
             self.db.execute("delete from projects where name = ?", (name,))  # bots and tasks cascade
 
     def save_squad(self, squad: Squad) -> None:

@@ -310,13 +310,9 @@ class Accounts:
         media, unread = await cleanup.rooms_media(self.matrix, sorted(rooms))
         return None if unread else media
 
-    def _to_purge(self, key: str, room: str | None, media: list[str], owner: str | None = None,
+    def _to_purge(self, key: str | None, room: str | None, media: list[str], owner: str | None = None,
                   squad: str | None = None) -> None:
-        """Record what the next server clean-up deletes: a room, and of the files its messages pointed
-        to, the ones `owner`, `squad`'s bots or Squads uploaded (cleanup.uploaded_by)."""
-        if room or media:
-            self.registry.set(PURGE + key, json.dumps({"room": room, "media": media, "owner": owner,
-                                                       "squad": squad}))
+        cleanup.to_purge(self.registry, key, room, media, owner, squad)
 
     async def _purge(self, admin: AdminSession) -> list[str]:
         """Delete what's recorded as still to go from Tuwunel's database: files, rooms. What fails
@@ -384,7 +380,7 @@ class Accounts:
             still = set().union(*(cleanup.media_of(e) for e in events if e.get("event_id") not in gone))
             media = set().union(*(cleanup.media_of(e) for e in old)) - still if old else set()
             # The files are recorded first: once a message is redacted, nothing lists them.
-            self._to_purge(f"media-{secrets.token_hex(6)}", None, sorted(media), self.config.owner_of(squad), name)
+            self._to_purge(None, None, sorted(media), self.config.owner_of(squad), name)
             removed += await cleanup.redact_all(self.matrix, room, old)
             wanted, files = wanted + len(old), files + len(media)
         if removed < wanted:

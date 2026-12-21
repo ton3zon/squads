@@ -7,13 +7,15 @@ import asyncio
 import json
 import logging
 import time
+from dataclasses import dataclass
 from pathlib import Path
 
 from mautrix.types import EventType, MessageEvent
 
+from .. import cleanup, markdown, safefs
 from .. import conversations as talk
-from .. import markdown
 from ..files import keep_file, safe_filename, size_text
+from ..keys import GONE_FILES, SENT_FILE
 from ..messages import link_mentions, mentions
 from ..mxids import localpart
 from ..registry import Bot, Squad
@@ -44,6 +46,16 @@ def fit(content: dict) -> None:
         content["body"] = body + CUT_NOTE
 
 
+@dataclass
+class Kept:
+    """A file the user sent, kept in the squad's files folder."""
+    event: str  # its message
+    url: str  # its mxc:// address on the server
+    name: str
+    path: Path
+    line: str  # what tells the bots of it
+
+
 class Posting:
     """Posting as bots (a part of the Router: router/core.py)."""
 
@@ -61,8 +73,8 @@ class Posting:
         except Exception as e:  # only a sign
             log.info("couldn't react as %s: %s", bot.name, e)
 
-    async def _save_file(self, squad: Squad, evt: MessageEvent) -> str | None:
-        """Keep a file the user sent in the squad's files folder; the line that tells bots of it."""
+    async def _save_file(self, squad: Squad, evt: MessageEvent) -> Kept | None:
+        """Keep a file the user sent in the squad's files folder, with the line that tells bots of it."""
         content = evt.content
         name = safe_filename(content.filename or content.body or "file")
         if not content.url:
@@ -83,25 +95,100 @@ class Posting:
             log.warning("couldn't keep %s from %s: %s", name, squad.name, e)
             await self.matrix.notice(evt.room_id, f"⚠️ I couldn't keep `{name}` for the bots: {e}")
             return None
-        return f"[file: {name}, {size_text(len(data))}, at {path}]"
+        return Kept(evt.event_id, str(content.url), name, path, f"[file: {name}, {size_text(len(data))}, at {path}]")
 
-    async def _with_files(self, room: str, thread: str | None, text: str, own: str | None = None) -> str:
-        """The user's message with the files they sent just before it in the same place,
-        once they're saved."""
+    async def _with_files(self, squad: Squad, room: str, thread: str | None, text: str,
+                          own: Kept | None = None) -> tuple[str, list[Kept]]:
+        """The user's message with the files they sent just before it in the same place, once they're
+        saved; and those files. One waiting longer than `file_wait` is deleted: it goes to nobody."""
         waiting = self._files.pop((room, thread), [])
         now = time.monotonic()
-        lines = []
-        for at, saving in waiting:
-            if now - at >= T.file_wait:
-                continue
+        kept: list[Kept] = []
+        for at, saving, _event, _url in waiting:
             try:
-                line = await asyncio.wait_for(asyncio.shield(saving), T.file_save_wait)
+                found = await asyncio.wait_for(asyncio.shield(saving), T.file_save_wait)
             except Exception:  # still downloading after minutes, or failed (it said so in the room)
-                line = None
-            if line:
-                lines.append(line)
-        lines += [own] if own else []
-        return "\n".join([text, *lines]) if lines else text
+                found = None
+            if found and now - at >= T.file_wait:
+                await self._delete_kept(found, squad)
+            elif found:
+                kept.append(found)
+        kept += [own] if own else []
+        return ("\n".join([text, *(k.line for k in kept)]) if kept else text), kept
+
+    def _sent_files(self, squad: str, kept: list[Kept], bots: set[str]) -> None:
+        """Remember which bots got these files, in case the user deletes one later."""
+        for k in kept:
+            self.registry.set(f"{SENT_FILE}{squad}/{k.event}",
+                              json.dumps({"path": str(k.path), "name": k.name, "url": k.url, "bots": sorted(bots)}))
+
+    async def _delete_kept(self, kept: Kept | dict, squad: Squad) -> bool:
+        """Delete a kept file from its squad's files folder, without following a link."""
+        path = Path(kept.path if isinstance(kept, Kept) else kept["path"])
+        try:
+            top, names = self.config.safe_place(path, squad.tokenia)
+            return await asyncio.to_thread(safefs.remove_file, top, names)
+        except OSError as e:
+            log.warning("couldn't delete %s: %s", path, e)
+            return False
+
+    async def on_redaction(self, room: str, sender: str, event: str) -> None:
+        """The user deleted a message. If it was a file they sent, its copy in the squad's files folder
+        goes too, and the file leaves the server with the next server clean-up. One still waiting for
+        their next message goes to nobody; bots that got it already are told, at their next turn, to
+        leave it out (it can't be taken out of what they've read)."""
+        await self.ready.wait()  # like messages: after the turns still running from before a restart
+        squad = self.registry.squad_by_room(room)
+        direct = None if squad else self.registry.bot_by_dm(room)
+        squad = squad or (self.registry.squad(direct.squad) if direct else None)
+        if not squad or sender != self.owner(squad):
+            return
+        for place, waiting in list(self._files.items()):
+            entry = next((w for w in waiting if w[2] == event), None)
+            if entry is None:
+                continue
+            waiting.remove(entry)
+            if not waiting:
+                self._files.pop(place, None)
+            if entry[3]:
+                cleanup.to_purge(self.registry, None, None, [entry[3]], self.owner(squad), squad.name)
+            try:
+                found = await asyncio.wait_for(asyncio.shield(entry[1]), T.file_save_wait)
+            except Exception:
+                found = None
+            if found:
+                await self._delete_kept(found, squad)
+                await self.matrix.notice(room, f"🗑 Deleted `{found.name}`: no bot got it.", thread=place[1])
+            return
+        key = f"{SENT_FILE}{squad.name}/{event}"
+        raw = self.registry.get(key)
+        if raw is None:
+            return
+        self.registry.unset(key)
+        try:
+            sent = json.loads(raw)
+        except ValueError:
+            return
+        await self._delete_kept(sent, squad)
+        if sent.get("url"):
+            cleanup.to_purge(self.registry, None, None, [sent["url"]], self.owner(squad), squad.name)
+        told = []
+        for bot in sent.get("bots") or []:
+            if not self.registry.bot(squad.name, bot):
+                continue
+            names = self._gone_files(squad.name, bot)
+            self.registry.set(f"{GONE_FILES}{squad.name}/{bot}", json.dumps([*names, sent.get("name") or "a file"]))
+            told.append(bot)
+        await self.matrix.notice(room, f"🗑 Deleted `{sent.get('name')}` from the squad's files." + (
+            f" {', '.join(told)} got it already: told to leave it out, at {'its' if len(told) == 1 else 'their'} "
+            "next turn." if told else ""))
+
+    def _gone_files(self, squad: str, bot: str) -> list[str]:
+        try:
+            names = json.loads(self.registry.get(f"{GONE_FILES}{squad}/{bot}") or "[]")
+        except ValueError:
+            names = []
+        return names if isinstance(names, list) else []
 
     async def post_file(self, squad: str, bot: str, room_id: str, thread: str | None, name: str,
                         data: bytes, mime: str, caption: str | None = None) -> str | None:

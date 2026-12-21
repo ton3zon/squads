@@ -25,6 +25,9 @@ JOINED_NOTE = ("[Squads · from here on, this conversation goes on in Squads: yo
                "the squad \"{squad}\". Your instructions say how Squads works and who is in the squad. "
                "Carry on with your work from where you were.]")
 
+GONE_NOTE = ("[Squads · the user deleted {files}, which they sent you earlier: it's gone from the squad's "
+             "files folder. Leave it out of your work from here on, and don't quote from it.]")
+
 # Squads' own skill files; a squad's sessions get its Tokenia's (Gateway.skill: a copy under its root)
 SKILL = SKILLS / "squads" / "SKILL.md"
 CREW_SKILL = SKILL.parent.parent / "crew" / "SKILL.md"

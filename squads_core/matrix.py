@@ -59,6 +59,8 @@ class Matrix:
         self.on_control: Callable[[str, str], Awaitable[str]] | None = None  # (text, account)
         self.on_room_message: Callable[[MessageEvent], Awaitable[None]] | None = None
         self.on_poll_vote: Callable[[dict], Awaitable[None]] | None = None  # votes on the bots' polls
+        # a message deleted: (room, who deleted it, the message)
+        self.on_redaction: Callable[[str, str, str], Awaitable[None]] | None = None
         self.appservice.matrix_event_handler(self._on_event)
 
     @property
@@ -487,6 +489,14 @@ class Matrix:
                     await self.on_poll_vote(evt.serialize())
                 except Exception:
                     log.exception("a poll vote failed: %s", evt.event_id)
+            return
+        if evt.type == EventType.ROOM_REDACTION and not isinstance(evt, StateEvent):
+            redacts = getattr(evt, "redacts", None) or getattr(evt.content, "redacts", None)
+            if redacts and self.on_redaction:
+                try:
+                    await self.on_redaction(evt.room_id, evt.sender, redacts)
+                except Exception:
+                    log.exception("a deletion failed: %s", evt.event_id)
             return
         if isinstance(evt, StateEvent) or evt.type != EventType.ROOM_MESSAGE:
             return

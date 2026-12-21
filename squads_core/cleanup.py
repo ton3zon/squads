@@ -6,15 +6,27 @@ that one action (an accounts.AdminSession), like account actions; Squads is no s
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
+import secrets
 
+from .keys import PURGE
 from .tuning import T
 
 log = logging.getLogger("squads.cleanup")
 
 MESSAGE_TYPES = ("m.room.message", "m.reaction", "m.sticker")  # what "messages" covers when clearing
 DELETED = "Successfully deleted"
+
+
+def to_purge(registry, key: str | None, room: str | None, media: list[str], owner: str | None = None,
+             squad: str | None = None) -> None:
+    """Record what the next server clean-up deletes: a room, and of the files its messages pointed to,
+    the ones `owner`, `squad`'s bots or Squads uploaded (uploaded_by). No key: files on their own."""
+    if room or media:
+        registry.set(PURGE + (key or f"media-{secrets.token_hex(6)}"),
+                     json.dumps({"room": room, "media": media, "owner": owner, "squad": squad}))
 
 
 def media_of(event: dict) -> set[str]:

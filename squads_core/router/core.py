@@ -35,7 +35,7 @@ from ..errors import SessionDown, TokeniaError, TokeniaGone
 from ..files import FILE_TYPES, file_caption
 from ..gateways import GONE, NOT_ALLOWED, SUSPENDED, Gateway, Gateways
 from ..governor import Governor
-from ..keys import CONTEXT, ERASE, JOINED, POLL, PROGRESS, QUEUES, STEERED_IN
+from ..keys import CONTEXT, ERASE, GONE_FILES, JOINED, POLL, PROGRESS, QUEUES, STEERED_IN
 from ..limits import Limits
 from ..matrix import Matrix
 from ..messages import COMMAND_RE, NO_REPLY, PILL_RE, REPLY_RE, Incoming, addressed, mentions, message_line, turn_input
@@ -54,7 +54,7 @@ from .limits import PlanLimits
 from .posting import Posting
 from .progress import ProgressMessages
 from .sessions import SessionSetup
-from .state import JOINED_NOTE, READ, STEERED, TERMINAL_NOTE, TERMINAL_REFUSED, Worker, kept_name, transient
+from .state import GONE_NOTE, JOINED_NOTE, READ, STEERED, TERMINAL_NOTE, TERMINAL_REFUSED, Worker, kept_name, transient
 from .talks import Talks
 from .terminals import Terminals
 from .waking import Waking
@@ -121,9 +121,12 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
                            self._late_answer, self.governor.user_wrote)
         matrix.on_poll_vote = self.on_vote
         self.polls.on_change = lambda: self.on_change and self.on_change()
-        self._joined_in: set[str] = set()  # turns that carried JOINED_NOTE (given again if refused)
-        # (room, thread) -> files the user sent, waiting for their next message: (when, its download)
-        self._files: dict[tuple[str, str | None], list[tuple[float, asyncio.Future]]] = {}
+        # turns that carried a one-time note (JOINED_NOTE, GONE_NOTE): response -> [(key, value)], given
+        # again if the turn is refused
+        self._notes_in: dict[str, list[tuple[str, str]]] = {}
+        # (room, thread) -> files the user sent, waiting for their next message: (when, its download,
+        # its event, its mxc:// address)
+        self._files: dict[tuple[str, str | None], list[tuple[float, asyncio.Future, str, str]]] = {}
         self._told_direct: set[str] = set()  # direct chats told once that they reach only their bot
         # Turns on a bot's session that Squads didn't start (a channel's: Telegram, email): response ->
         # (squad, bot). They make the bot busy and get a 📨 note.
@@ -240,6 +243,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             self.thread_bots.setdefault(thread, set()).add(sender_bot)
         body = evt.content.body or ""
         label = None  # a bot's message: where it stands in its conversation
+        own = None  # a file the user sent with a caption: the caption is the message
         if is_file:
             if sender_bot is not None:
                 return  # a bot's file (post_file): its caption says what it's for, if anything
@@ -247,11 +251,12 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             if caption is None:  # no text with it: it goes with the user's next message here
                 # Waiting before the download starts, so a message sent meanwhile waits for it.
                 saving = asyncio.ensure_future(self._save_file(squad, evt))
-                self._files.setdefault((evt.room_id, thread), []).append((time.monotonic(), saving))
+                self._files.setdefault((evt.room_id, thread), []).append(
+                    (time.monotonic(), saving, evt.event_id, str(evt.content.url or "")))
                 await asyncio.wait([saving])
                 return
-            line = await self._save_file(squad, evt)
-            if line is None:
+            own = await self._save_file(squad, evt)
+            if own is None:
                 return
             body = caption
         if direct:  # everything the user writes there is for that bot
@@ -303,7 +308,8 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             thread = evt.event_id
             self.thread_bots.setdefault(thread, set()).add(sender_bot)
         if sender_bot is None:  # files sent just before (or with) it go along
-            body = await self._with_files(evt.room_id, thread, body, line if is_file else None)
+            body, kept = await self._with_files(squad, evt.room_id, thread, body, own if is_file else None)
+            self._sent_files(squad.name, kept, targets)
         sender = sender_bot or localpart(evt.sender)
         incoming = Incoming(sender, body, evt.event_id, thread, from_user=sender_bot is None,
                             room=evt.room_id if direct else None, from_bot=sender_bot is not None, label=label)
@@ -677,6 +683,10 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
         key = (bot.squad, bot.name)
         await self._until_terminal_closed(key, session)
         joined = self.registry.get(JOINED + f"{bot.squad}/{bot.name}")
+        gone_key = f"{GONE_FILES}{bot.squad}/{bot.name}"
+        gone = self._gone_files(bot.squad, bot.name)
+        if gone:  # files the user deleted after it got them
+            text = GONE_NOTE.format(files=", ".join(f"`{n}`" for n in gone)) + "\n" + text
         if joined is not None:  # its first turn in Squads
             text = JOINED_NOTE.format(name=bot.name, squad=bot.squad) + "\n" + text
         note = TERMINAL_NOTE
@@ -700,17 +710,26 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             except Exception:
                 pass
             raise
-        if joined is not None:  # it has the note now (unless the turn is refused: see _turn)
-            self.registry.unset(JOINED + f"{bot.squad}/{bot.name}")
-            self._joined_in.add(response)
+        notes = []  # it has the notes now (unless the turn is refused: see _turn)
+        if joined is not None:
+            notes.append((JOINED + f"{bot.squad}/{bot.name}", joined))
+        if gone:
+            notes.append((gone_key, json.dumps(gone)))
+        for key, _ in notes:
+            self.registry.unset(key)
+        if notes:
+            self._notes_in[response] = notes
         return response
 
-    def _joined_done(self, response: str, squad: str, bot: str, refused: bool, value: str) -> None:
-        """A turn that carried JOINED_NOTE ended: if it was refused, the bot never saw it."""
-        if response in self._joined_in:
-            self._joined_in.discard(response)
-            if refused:
-                self.registry.set(JOINED + f"{squad}/{bot}", value)
+    def _notes_done(self, response: str, refused: bool) -> None:
+        """A turn that carried one-time notes ended: if it was refused, the bot never saw them."""
+        for key, value in self._notes_in.pop(response, []):
+            if not refused:
+                continue
+            if key.startswith(GONE_FILES):  # with any deleted since
+                squad, _, bot = key[len(GONE_FILES):].partition("/")
+                value = json.dumps(json.loads(value) + self._gone_files(squad, bot))
+            self.registry.set(key, value)
 
     async def _settled(self, key: tuple[str, str]) -> None:
         """Wait while the bot is being reset or removed: its next turn is on the new session, or none."""
@@ -774,7 +793,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             self._for_user.pop(key, None)  # one turn at a time: its worker runs them in turn
             steered = self._end_steered(turn)
             self._turn_over(response)
-            self._joined_done(response, squad_name, bot_name, refused, bot.imported or session)
+            self._notes_done(response, refused)
         if refused:  # opened in a terminal as it started: once it's closed (with what was sent into it)
             worker = self.workers.get((squad_name, bot_name))
             if worker:
@@ -972,6 +991,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
                 self.registry.set_imported(squad, bot, None)
                 self.registry.clear_mcp_token(squad, bot)
             self.registry.unset(JOINED + f"{squad}/{bot}")
+            self.registry.unset(f"{GONE_FILES}{squad}/{bot}")  # a new conversation never had them
             self.registry.unset(f"{CONTEXT}{squad}/{bot}")  # a new conversation: its fill is unknown again
             if remove:
                 self.limits.release(squad, bot)

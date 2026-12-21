@@ -97,7 +97,7 @@ class Asks:
             result = await self._wait(turn)
         finally:
             why = (result.get("error") or {}).get("message") or ""
-            self._joined_done(response, squad_name, bot_name, TERMINAL_REFUSED in why, bot.imported or session)
+            self._notes_done(response, TERMINAL_REFUSED in why)
             self._turn_over(response)  # what was kept about it while it ran
         status = result.get("status")
         await self._after_turn(squad_name, bot_name, status)

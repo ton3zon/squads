@@ -618,6 +618,23 @@ async def test_votes_reach_the_polls_from_matrix():
     assert [e["type"] for e in got] == ["org.matrix.msc3381.poll.response", "m.poll.response"]
 
 
+async def test_deletions_reach_the_router_from_matrix():
+    from types import SimpleNamespace
+
+    from mautrix.types import Event
+
+    from squads_core.matrix import Matrix
+    got = []
+
+    async def on_redaction(room, sender, event):
+        got.append((room, sender, event))
+    stub = SimpleNamespace(on_poll_vote=None, on_room_message=None, on_redaction=on_redaction)
+    evt = Event.deserialize({"type": "m.room.redaction", "room_id": ROOM, "event_id": "$r", "sender": USER,
+                             "origin_server_ts": 1, "redacts": "$f1", "content": {"redacts": "$f1"}})
+    await Matrix._on_event(stub, evt)
+    assert got == [(ROOM, USER, "$f1")]
+
+
 async def test_a_poll_with_several_answers_waits_for_the_last_click(env, monkeypatch):
     """Element sends a vote per click (one option each): a `multi` poll takes the last one after a pause,
     and a reply with numbers picks several."""

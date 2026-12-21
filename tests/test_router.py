@@ -1036,6 +1036,73 @@ async def test_a_message_sent_while_a_file_downloads_waits_for_it(env):
         matrix.appservice.intent.download_media = real
 
 
+async def test_a_file_deleted_before_the_next_message_goes_to_nobody(env):
+    """The user sends a file by mistake and deletes it in Element: it isn't carried to their next
+    message, and Squads' copy is deleted. Someone else's deletion changes nothing."""
+    router, reg, matrix, tokenia = env
+    await router.on_message(file_msg("secret.png", b"PNG1", matrix, event_id="$f1"))
+    await settle(router)
+    (_, saving, _, _), = router._files[(ROOM, None)]
+    path = saving.result().path
+    await router.on_redaction(ROOM, "@sq_qa:squads.local", "$f1")  # not the user's own deletion
+    assert path.exists() and router._files
+    await router.on_redaction(ROOM, USER, "$f1")
+    assert not path.exists() and not router._files
+    assert matrix.notices[-1] == "🗑 Deleted `secret.png`: no bot got it."
+    (_, todo), = reg.keys("purge:")  # the server's copy goes with the next server clean-up
+    assert json.loads(todo) == {"room": None, "media": ["mxc://squads.local/secret.png"], "owner": USER,
+                                "squad": "web"}
+    await router.on_message(msg("@qa hello", event_id="$m2"))
+    await settle(router)
+    assert "[file:" not in tokenia.inputs[-1][2]
+
+
+async def test_a_file_deleted_after_a_bot_got_it_is_left_out_from_then_on(env):
+    """It can't be taken out of what the bot read: the bot is told once, at its next turn."""
+    router, reg, matrix, tokenia = env
+    await router.on_message(file_msg("secret.png", b"PNG1", matrix, event_id="$f1"))
+    await router.on_message(msg("@qa look", event_id="$m1"))
+    await settle(router)
+    path = Path(re.search(r"\[file: secret.png, 4 bytes, at (\S+)\]", tokenia.inputs[-1][2])[1])
+    await router.on_redaction(ROOM, USER, "$f1")
+    assert not path.exists() and not reg.keys("sent-file:")
+    assert json.loads(reg.keys("purge:")[0][1])["media"] == ["mxc://squads.local/secret.png"]
+    assert matrix.notices[-1] == ("🗑 Deleted `secret.png` from the squad's files. qa got it already: told to "
+                                  "leave it out, at its next turn.")
+    await router.on_message(msg("@qa go on", event_id="$m2"))
+    await router.on_message(msg("@dev hi", event_id="$m3"))
+    await settle(router)
+    told = {session: text for session, _, text, _ in tokenia.inputs[-2:]}
+    assert "the user deleted `secret.png`" in told["sess-sq-qa@web"]
+    assert "deleted" not in told["sess-sq-dev@web"]  # dev never got it
+    await router.on_message(msg("@qa and now?", event_id="$m4"))
+    await settle(router)
+    assert "deleted" not in tokenia.inputs[-1][2]  # once
+
+
+async def test_a_file_waiting_too_long_is_deleted_not_sent(env, monkeypatch):
+    router, reg, matrix, tokenia = env
+    await router.on_message(file_msg("old.png", b"PNG1", matrix, event_id="$f1"))
+    await settle(router)
+    (_, saving, _, _), = router._files[(ROOM, None)]
+    path = saving.result().path
+    monkeypatch.setattr(T, "file_wait", 0)
+    await router.on_message(msg("@qa hello", event_id="$m2"))
+    await settle(router)
+    assert "[file:" not in tokenia.inputs[-1][2] and not path.exists()
+
+
+def test_deleting_a_squad_forgets_its_files_and_notes():
+    reg = Registry(":memory:")
+    for name in ("web", "web2"):
+        reg.save_squad(Squad(name=name, room_id=f"!{name}:x", space_id="!s:x", owner=USER))
+        reg.set(f"sent-file:{name}/$f1", "{}")
+        reg.set(f"gone-files:{name}/qa", "[]")
+    reg.delete_squad("web")
+    assert sorted(k for k, _ in reg.keys("sent-file:")) == ["sent-file:web2/$f1"]
+    assert sorted(k for k, _ in reg.keys("gone-files:")) == ["gone-files:web2/qa"]
+
+
 async def test_drops_of_one_bot_run_one_at_a_time(env):
     """A reset arriving while a remove-and-keep renames the session can't erase the kept conversation."""
     router, reg, matrix, tokenia = env

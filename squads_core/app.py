@@ -96,6 +96,7 @@ async def run(args: argparse.Namespace) -> int:
     page = Page(config, registry, squads, tools, router, quota=gateways.quota, accounts=accounts,
                 attention=attention)
     matrix.on_room_message = router.on_message
+    matrix.on_redaction = router.on_redaction
 
     stop = asyncio.Event()
     loop = asyncio.get_running_loop()

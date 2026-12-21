@@ -184,6 +184,18 @@ def create(top: Path, names: list[str], data: bytes, mode: int = 0o600) -> None:
         os.fchmod(f.fileno(), mode)
 
 
+def remove_file(top: Path, names: list[str]) -> bool:
+    """Delete the file `top/names…`, reaching its folder without following a link (a link there is
+    deleted itself, never what it points to). False if it isn't there."""
+    *dirs, name = names
+    try:
+        with existing(top, dirs) as fd:
+            os.unlink(checked_name(name), dir_fd=fd)
+    except FileNotFoundError:
+        return False
+    return True
+
+
 def remove_tree(top: Path, names: list[str]) -> list[str]:
     """Delete the folder `top/names…` and all in it, reaching it without following a link (shutil's
     own walk below it doesn't follow links either). Returns what couldn't be deleted; nothing to do
