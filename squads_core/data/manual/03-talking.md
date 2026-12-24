@@ -55,8 +55,8 @@ carry on a topic with the bots working on it while the main room stays for new t
 
 Bots ask each other the same way: a bot's message asks only the bots it **starts with**. When one bot
 asks another in the main room, the exchange moves into a thread on that message, so the main room
-stays yours. A long bot-only back-and-forth is held by the governor (see
-[Usage and limits](/help/limits)) until you write.
+stays yours. When bots go on for long with no sign of you, their next messages wait for you (see
+[Usage and limits](/help/limits)).
 
 ### Conversations and their budget
 

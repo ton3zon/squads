@@ -300,6 +300,8 @@ class Talks:
                 continue
             if any((t.room_id, t.thread) == (c.room_id, c.thread) for t in self.registry.running_turns(*key)):
                 return True
+            if any(m.get("thread") == c.thread for m in self.governor.kept_for(*key)):
+                return True  # one waits for the user
             worker = self.workers.get(key)
             squad = self.registry.squad(key[0])
             here = squad.room_id if squad else None

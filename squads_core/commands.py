@@ -23,7 +23,7 @@ Names (letters, digits, `-`) are shown as you write them and work in any case: `
 **Squads**: a squad is a team of bots with its own room, workspace and tasks
 - `squad open <name> [workspace=…] [about="…"] [tokenia=…]` (`tokenia`: which Tokenia its bots run on, when Squads has several)
 - `squad list` · `squad show <name>`
-- `squad set <name> [about=…] [workspace=…] [chain=8] [turns_per_hour=60]` (0 = no limit) `[on_limit=wait|continue]`
+- `squad set <name> [about=…] [workspace=…] [chain=50] [turns_per_hour=60]` (0 = no limit) `[on_limit=wait|continue]`
   (`on_limit`: once a Claude or Codex plan's usage limit resets, the bots wait for you, or carry on by themselves)
   `[direct_chats=on|off]` (a direct chat with each bot once the squad has 2 or more; on by default)
   `[name=WebApp]` (how its name is written: only the case can change) `[tokenia=…]` (only while it has no bots)

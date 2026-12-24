@@ -36,14 +36,14 @@ Squads adds rooms to the space, so Element doesn't offer to.
 ## Settings
 
 ```
-squad set <name> [about=…] [workspace=…] [chain=8] [turns_per_hour=60] [on_limit=wait|continue] [direct_chats=on|off] [tokenia=…]
+squad set <name> [about=…] [workspace=…] [chain=50] [turns_per_hour=60] [on_limit=wait|continue] [direct_chats=on|off] [tokenia=…]
 ```
 
 | Setting | What it does |
 |---|---|
 | `about` | One line on what the squad is for |
 | `workspace` | Where its bots work (a bot's own workspace overrides it) |
-| `chain` | How many bot-to-bot messages may pass in a row without you writing. Past it, bots' messages wait until you write. `0` = no limit |
+| `chain` | How many bot-to-bot messages may pass in a row with no sign of you (50 by default). Past it, the next ones wait until you're back, and [Needs you](/help/needs-you) says so. `0` = no limit |
 | `turns_per_hour` | Bot turns per hour. Over it, the squad pauses. `0` = no limit |
 | `on_limit` | When a Claude or Codex plan's usage limit resets: `wait` (the default) means bots that were cut off wait for you; `continue` means they carry on by themselves |
 | `tokenia` | Which Tokenia its bots run on, of those your account may use. It changes only while the squad has no bots, since their conversations live in a Tokenia |

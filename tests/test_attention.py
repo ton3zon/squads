@@ -17,7 +17,7 @@ from squads_core.tools import SquadTools
 from squads_core.tuning import T
 
 from fakes import ROOM, USER, FakeMatrix, FakeTokenia, one_tokenia
-from helpers import settle
+from helpers import msg, settle
 
 OTHER = "@ann:squads.local"
 
@@ -219,3 +219,25 @@ async def test_a_review_waiting_on_a_bot_is_nudged_once_then_shown(env):
     reg.update_task(task)
     await attention.nudge_stalled(squads, "maya")
     assert not reg.keys("nudged:")
+
+
+async def test_bots_gone_on_without_the_user_are_on_needs_you(env):
+    attention, router, reg, matrix, tools = env
+    web = reg.squad("web")
+    web.limits = {"chain": 1}
+    reg.save_squad(web)
+    cap = reg.bot("web", "cap")
+    assert "not delivered yet" not in await tools.post(cap, "@dev one", replies=1)
+    await router.on_message(msg("@dev [1] one", sender=cap.mxid, event_id="$b1"))
+    said = await tools.post(cap, "@dev two", replies=1)  # the sender is told that it waits
+    assert "not delivered yet" in said and "Don't send it again" in said
+    assert "not delivered yet" in await tools.task(cap, "Build it", owner="dev")
+    assert "not delivered yet" not in await tools.post(cap, "news for the room")
+    await router.on_message(msg("@dev [1] two", sender=cap.mxid, event_id="$b2"))
+    await settle(router)
+    item, = [i for i in attention.items(USER) if i.kind == "held"]
+    assert "1 message waits" in item.text and item.actions == ("go_on",) and item.event
+    assert "go on" in await attention.act(USER, item.key, "go_on")
+    await settle(router)
+    assert not [i for i in attention.items(USER) if i.kind == "held"]
+    assert "two" in "".join(i[2] for i in router.gateways.primary.client.inputs)

@@ -1,7 +1,7 @@
 """The registry's key-value names: every prefix Squads keeps state under, in one place.
 
 Each is a prefix (`<prefix><what>`) unless it says otherwise. Deleting a squad deletes its `board:`,
-`resumed:`, `marked:`, `sent-file:` and `gone-files:` entries with it (registry.delete_squad).
+`resumed:`, `marked:`, `room-held:`, `sent-file:` and `gone-files:` entries with it (registry.delete_squad).
 """
 
 from __future__ import annotations
@@ -10,7 +10,7 @@ from __future__ import annotations
 BOARD = "board:"  # board:<squad> -> the event of its pinned task board
 RESUMED = "resumed:"  # resumed:<squad> -> when it was last resumed: the governor counts turns from then
 MARKED = "marked:"  # marked:<squad> -> the mark its names in Element carry now ("" none)
-ROOM_HELD = "room-held:"  # room-held:<room> -> its bot messages wait for the user (the governor's hold)
+ROOM_HELD = "room-held:"  # room-held:<room> -> the governor's hold: {"since", "event", "messages"} waiting for the user
 
 # bots and their sessions
 JOINED = "joined:"  # joined:<squad>/<bot> -> an imported bot whose first turn in Squads is still to come

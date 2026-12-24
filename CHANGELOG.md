@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Bots may message each other 50 times (before: 8) with no sign of you. Past that, their next messages
+  wait and none is lost; it's on Needs you, and anything you do in the squad, direct chats included,
+  passes them on.
+- A file you delete in Element is deleted from the squad's files too.
+
 ## 0.1.0 (2026-12-19)
 
 The first public version.

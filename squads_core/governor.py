@@ -1,8 +1,10 @@
 """The governor: keeps bots from running away with a squad, and tells the user when it steps in.
 
 Three checks, with limits per squad (`squad set <name> key=value`):
-- **Bot-only chains:** bot-to-bot messages passed on in a room without the user writing. Past
-  `chain`, the room holds bot messages until the user writes there again.
+- **Bot-only chains:** bot-to-bot messages passed on in a room with no sign of the user. Past
+  `chain`, the room's bot messages wait (kept in the registry, none lost) and Needs you says so. Anything
+  the user does in the squad, in any of its rooms or direct chats or on the page, passes them on and
+  starts the count again.
 - **Repeats:** a bot sending the same message again within one chain means no progress.
   The second repeat pauses the squad.
 - **Pace:** turns per hour (`turns_per_hour`). Over it, the squad pauses.
@@ -17,6 +19,7 @@ is limits.py's.)
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -97,8 +100,8 @@ class Governor:
         self.quota_checked: dict[str, float] = {}  # vendor -> when it was last checked
         self.quota_alerted: set[tuple] = set()  # (vendor, window, resets_at, level) already told
         self.chain: dict[str, int] = defaultdict(int)  # room -> bot messages since the user wrote
-        # rooms holding bot messages until the user writes; kept in kv over a restart
-        self.held: set[str] = {k.removeprefix(ROOM_HELD) for k, _ in registry.keys(ROOM_HELD)}
+        # gives bots the messages a hold kept, once the user is back; set by the router
+        self.give_back: Callable[[list[dict]], None] = lambda kept: None
         self.recent: dict[str, deque[tuple[str, str]]] = defaultdict(lambda: deque(maxlen=T.repeat_memory))
         self.repeats: dict[str, list[str]] = defaultdict(list)  # room -> the bots that repeated, in order
         # turns let start but not recorded yet (Tokenia may be slow to start them), so that bots starting
@@ -109,23 +112,94 @@ class Governor:
     def limits(squad: Squad) -> dict[str, int]:
         return {k: squad.limits.get(k, getattr(T, k)) for k in LIMIT_KEYS}
 
-    def _hold(self, room: str) -> None:
-        self.held.add(room)
-        self.registry.set(ROOM_HELD + room, "1")
+    # holds: only in the registry, so a restart, a deleted squad or a closed link needs nothing more
+
+    def hold(self, room: str) -> dict | None:
+        """The room's hold, if its bot messages wait for the user: {"since", "event" (the notice that says
+        so), "messages": [{"project", "bot", and the message's fields}]}."""
+        raw = self.registry.get(ROOM_HELD + room)
+        if raw is None:
+            return None
+        try:
+            found = json.loads(raw)
+        except ValueError:
+            found = None
+        # `1`: a hold from a version that kept no messages
+        return {"since": None, "event": None, "messages": []} | (found if isinstance(found, dict) else {})
+
+    def holds(self) -> dict[str, dict]:
+        rooms = [k.removeprefix(ROOM_HELD) for k, _ in self.registry.keys(ROOM_HELD)]
+        return {room: found for room in rooms if (found := self.hold(room))}
+
+    def _save_hold(self, room: str, hold: dict) -> None:
+        self.registry.set(ROOM_HELD + room, json.dumps(hold))
+        self.on_change()
+
+    def keep(self, room: str, messages: list[dict]) -> bool:
+        """Keep bots' messages until the user is back. False: the room holds nothing (any more), so they
+        go on now."""
+        hold = self.hold(room)
+        if hold is None:
+            return False
+        hold["messages"] += messages
+        self._save_hold(room, hold)
+        return True
+
+    def kept_for(self, squad: str, bot: str) -> list[dict]:
+        """The messages for this bot that wait for the user."""
+        return [m for hold in self.holds().values() for m in hold["messages"]
+                if (m.get("project"), m.get("bot")) == (squad, bot)]
+
+    def forget(self, squad: str, bot: str) -> int:
+        """The bot's work is stopped: what waited for it goes too. Returns how many messages."""
+        gone = 0
+        for room, hold in self.holds().items():
+            left = [m for m in hold["messages"] if (m.get("project"), m.get("bot")) != (squad, bot)]
+            if len(left) < len(hold["messages"]):
+                gone += len(hold["messages"]) - len(left)
+                self._save_hold(room, hold | {"messages": left})
+        return gone
+
+    def will_hold(self, squad: Squad, room: str) -> bool:
+        """Whether the next bot message for another bot in the room will wait for the user."""
+        chain = self.limits(squad)["chain"]
+        return self.hold(room) is not None or bool(chain and self.chain[room] >= chain)
 
     # checks
 
+    def user_active(self, squad: str) -> None:
+        """The user did something in the squad, wherever: a new chain starts in each of its rooms (its own
+        and its open liaison rooms)."""
+        found = self.registry.squad(squad)
+        rooms = [found.room_id] if found else []
+        for room in rooms + [link.room_id for link in self.registry.links(squad) if link.state == "open"]:
+            if room:
+                self.user_wrote(room)
+
     def user_wrote(self, room: str) -> None:
-        """The user wrote in the room (to a bot or not): a new chain starts."""
+        """The user is back in the room: a new chain starts, and the messages that waited are passed on.
+        Those for a paused squad wait until it resumes."""
         self.chain[room] = 0
-        if room in self.held:
-            self.held.discard(room)
-            self.registry.unset(ROOM_HELD + room)
         self.recent[room].clear()
         self.repeats[room].clear()
+        hold = self.hold(room)
+        if hold is None:
+            return
+        paused = {p.name for p in self.registry.squads() if p.paused}
+        stay = [m for m in hold["messages"] if m.get("project") in paused]
+        go = [m for m in hold["messages"] if m.get("project") not in paused]
+        if stay:
+            self._save_hold(room, hold | {"messages": stay})
+        else:
+            self.registry.unset(ROOM_HELD + room)
+            self.on_change()
+        log.info("the user is back in %s: %s waiting bot message(s) passed on", room, len(go))
+        if go:
+            self.give_back(go)
 
     async def allow_message(self, squad: Squad, room: str, sender_bot: str | None, text: str) -> bool:
-        """Called for each squad-room message that would wake bots. False: don't pass it on."""
+        """Called for each squad-room message that would wake bots. False: don't pass it on now (a bot's,
+        in a room on hold, is the caller's to `keep`)."""
         if sender_bot is None:  # the user wrote: a new chain starts
             self.user_wrote(room)
             if squad.paused:
@@ -133,7 +207,7 @@ class Governor:
                                                f"was asked. Resume it with `!squad resume`.")
                 return False
             return True
-        if squad.paused or room in self.held:
+        if squad.paused or self.hold(room) is not None:
             return False
 
         key = normalize(text)
@@ -150,12 +224,16 @@ class Governor:
         self.chain[room] += 1
         chain = self.limits(squad)["chain"]
         if chain and self.chain[room] > chain:
-            self._hold(room)
-            await self.matrix.notice(room, f"⏸️ The bots have messaged each other {chain} times without you, "
-                                           "so I've stopped passing their messages on (they stay here). "
-                                           "Write anything here to let them go on.")
-            await self.alert(f"⏸️ **{squad.name}**: the bots messaged each other {chain} times without you. "
-                             "They're waiting for you in the squad room.", squad)
+            self._save_hold(room, {"since": time.time(), "event": None, "messages": []})
+            log.warning("%s: %s bot messages in %s without the user; the next ones wait", squad.name, chain, room)
+            event = await self.matrix.notice(room, (
+                f"⏸️ The bots have messaged each other {chain} times without you, so their next messages wait for "
+                "you; none is lost. Write anything, here or in a bot's direct chat, and they're passed on."))
+            if hold := self.hold(room):  # the user may have written meanwhile
+                self._save_hold(room, hold | {"event": event})
+                await self.alert(f"⏸️ **{squad.name}**: the bots messaged each other {chain} times without you, so "
+                                 "their next messages wait. Write anything to them, or let them go on under Needs "
+                                 "you on the Squads page.", squad)
             return False
         return True
 
@@ -257,10 +335,7 @@ class Governor:
         # The pace starts over. To the microsecond, so a turn of the same second before it sorts first.
         self.registry.set(RESUMED + squad.name, datetime.now(UTC).isoformat())
         self.on_change()
-        # A fresh start in every room of the squad: its own and its liaison rooms.
-        for room in [squad.room_id] + [link.room_id for link in self.registry.links(squad.name)]:
-            if room:
-                self.user_wrote(room)
+        self.user_active(squad.name)  # a fresh start in every room of the squad
         if squad.room_id:
             await self.matrix.notice(squad.room_id, "▶️ Resumed. Messages go to the bots again.")
 

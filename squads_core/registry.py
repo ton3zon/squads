@@ -14,7 +14,7 @@ from dataclasses import dataclass, field, fields
 from datetime import UTC, datetime
 from pathlib import Path
 
-from .keys import BOARD, GONE_FILES, MARKED, RESUMED, SENT_FILE
+from .keys import BOARD, GONE_FILES, MARKED, RESUMED, ROOM_HELD, SENT_FILE
 from .mxids import localpart
 
 SCHEMA = """
@@ -519,6 +519,8 @@ class Registry:
         with self.db:
             self.db.execute("delete from turns where project = ?", (name,))
             self.db.execute("delete from kv where key in (?, ?, ?)", (BOARD + name, RESUMED + name, MARKED + name))
+            self.db.execute("delete from kv where key in (select ? || room_id from projects where name = ?)",
+                            (ROOM_HELD, name))
             for prefix in (SENT_FILE, GONE_FILES):  # `/` is in no squad's name
                 self.db.execute("delete from kv where substr(key, 1, ?) = ?", (len(prefix) + len(name) + 1,
                                                                               f"{prefix}{name}/"))
@@ -716,10 +718,13 @@ class Registry:
         link.state, link.updated_at = state, now()
         self.db.execute("update links set state = ?, updated_at = ? where id = ?", (state, link.updated_at, link.id))
         self.db.commit()
+        if state != "open":  # nobody can speak there: what waited for the user goes too
+            self.unset(ROOM_HELD + link.room_id)
 
     def delete_link(self, link: Link) -> None:
         self.db.execute("delete from links where id = ?", (link.id,))
         self.db.commit()
+        self.unset(ROOM_HELD + link.room_id)
 
     def add_conversation(self, squad: str, room_id: str, thread: str, opener: str, topic: str, budget: int,
                          members: list[str], reason: str | None = None, kind: str = "talk",

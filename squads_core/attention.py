@@ -1,9 +1,9 @@
 """Needs you: what waits on the user, one list per account, and a watchdog for quiet turns.
 
 Needs you lists only what the user has to decide or do: approvals, questions, conversations that ask
-for them, documents, blocked tasks, requests for a bot and paused squads. What's only worth knowing (a
-quiet turn, a task nothing moves, a bot open in their terminal) goes under Worth a look, after it: it's
-never counted on the page's tab.
+for them, documents, blocked tasks, requests for a bot, bots whose messages wait for them and paused
+squads. What's only worth knowing (a quiet turn, a task nothing moves, a bot open in their terminal)
+goes under Worth a look, after it: it's never counted on the page's tab.
 
 The list is worked out each time from what Squads already records, so an answered poll, a resumed squad
 or a turn that does something again simply drops off. Only a captain's request for a new bot is
@@ -35,7 +35,7 @@ from .tuning import T
 
 log = logging.getLogger("squads.attention")
 
-DECIDE = ("approval", "question", "talk", "doc", "blocked", "request", "paused")  # the user's to decide or do
+DECIDE = ("approval", "question", "talk", "doc", "blocked", "request", "held", "paused")  # the user's to decide or do
 LOOK = ("quiet", "idle", "terminal")  # worth a look: never counted, never a mention but a long-quiet turn's
 ORDER = DECIDE + LOOK
 
@@ -55,7 +55,7 @@ class Item:
     event: str | None = None  # what it's about: a poll, a task's thread, a progress message
     bot: str | None = None  # the bot it's about, if one
     since: float | None = None
-    actions: tuple[str, ...] = ()  # what the page offers: stop, dismiss, resume, nudge
+    actions: tuple[str, ...] = ()  # what the page offers: stop, dismiss, resume, nudge, go_on
     page: str | None = None  # a view of the page it's best seen in, e.g. "#/squad/web/doc/3"
 
 
@@ -100,6 +100,7 @@ class Attention:
         found += self._tasks(squads, user)
         found += self._requests(squads)
         found += self._docs(squads)
+        found += self._holds(squads)
         for p in squads.values():
             if p.paused:
                 why = self._blocked(p)  # its owner may not resume it
@@ -113,6 +114,25 @@ class Attention:
                                   + (f": {waiting} message{'s' * (waiting != 1)} wait" if waiting else ""),
                                   f"terminal:{squad}/{bot}", bot=bot))
         return sorted(found, key=lambda i: (ORDER.index(i.kind), i.since or 0))
+
+    def _holds(self, squads: dict) -> list[Item]:
+        """Rooms where the bots went on too long without the user: their next messages wait."""
+        found = []
+        for room, hold in self.router.governor.holds().items():
+            squad, where = self.registry.squad_by_room(room), ""
+            if not squad:
+                link = self.registry.link_by_room(room)
+                squad = self.registry.squad(link.a) if link and link.state == "open" else None
+                where = f" (liaison room with {link.b})" if link else ""
+            if not squad or squad.name not in squads or squad.paused:  # paused: that's the line to act on
+                continue
+            waiting = len({m.get("event_id") for m in hold["messages"]})
+            wait = (f"{waiting} message{'s' * (waiting != 1)} wait{'s' * (waiting == 1)}" if waiting else
+                    "their next messages wait")
+            found.append(Item("held", squad.name, f"⏸️ The bots in **{squad.name}**{where} went on a long time "
+                              f"without you: {wait} until you write to them", f"held:{room}", room,
+                              hold.get("event"), since=hold.get("since"), actions=("go_on",)))
+        return found
 
     def _blocked(self, squad) -> str | None:
         """Why its owner can't resume it: its Tokenia isn't theirs to use."""
@@ -228,6 +248,8 @@ class Attention:
         if not bot or not updated or time.time() - updated < T.idle_task:
             return False
         if self.registry.running_turns(squad, bot) or self.registry.wakes(squad, bot):
+            return False
+        if self.router.governor.kept_for(squad, bot):  # its work waits for the user, on Needs you
             return False
         worker = self.router.workers.get((squad, bot))
         return not (worker and (worker.pending or worker.waiting)) and (squad, bot) not in self.router.in_terminal
@@ -394,11 +416,15 @@ class Attention:
         elif action == "resume":
             await self.router.governor.resume(self.registry.squad(item.squad))
             text = f"Resumed {item.squad}."
+        elif action == "go_on":
+            self.router.governor.user_wrote(ident)
+            text = f"The bots in {item.squad} go on."
         elif action == "nudge":
             text = await self.tools.user_task(item.squad, int(ident), "nudge")
         elif kind == "talk":
             text = await self.router.user_conversation(owner, int(ident), action)
         else:
             raise UserError("That's no longer waiting on you.")
+        self.router.governor.user_active(item.squad)
         self.poke()
         return text

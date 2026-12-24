@@ -50,26 +50,52 @@ async def test_resume_clears_the_liaison_rooms_and_holds_last_a_restart(tmp_path
     gov.user_wrote(LIAISON)
     assert await gov.allow_message(web, LIAISON, "cap", "Thanks!")
     assert await gov.allow_message(web, LIAISON, "cap", "Thanks!") is False  # held: over the chain
-    assert LIAISON in gov.held
+    assert gov.keep(LIAISON, [{"project": "api", "bot": "cap", "event_id": "$1"}])
 
     reg.set("held:web/qa", "claude")  # a bot waiting out a usage limit (limits.py): not a room
     again, _ = governor(tmp_path, reg)  # a restart: the hold is still there
-    assert again.held == {LIAISON}
+    assert set(again.holds()) == {LIAISON} and again.kept_for("api", "cap")
     assert await again.allow_message(web, LIAISON, "dev", "news") is False
     again.recent[LIAISON].append(("cap", "thanks"))  # one repeat already: the next would pause the squad
     again.repeats[LIAISON].append("cap")
 
     await again.pause(web, "paused by you", by_user=True)
     await again.resume(reg.squad("web"))
-    assert LIAISON not in again.held and not again.repeats[LIAISON] and not again.recent[LIAISON]
+    assert not again.hold(LIAISON) and not again.repeats[LIAISON] and not again.recent[LIAISON]
     assert await again.allow_message(reg.squad("web"), LIAISON, "cap", "Thanks!")  # no repeat, no pause
     assert reg.squad("web").paused is None
-    assert LIAISON not in governor(tmp_path, reg)[0].held  # released for good
+    assert not governor(tmp_path, reg)[0].holds()  # released for good
 
-    gov.user_wrote(ROOM)  # the user writing releases a hold the same way
-    gov._hold(ROOM)
+    reg.set(f"room-held:{ROOM}", "1")  # a hold from before messages were kept
+    assert gov.hold(ROOM)["messages"] == []
     gov.user_wrote(ROOM)
-    assert ROOM not in governor(tmp_path, reg)[0].held
+    assert not governor(tmp_path, reg)[0].holds()
+
+
+async def test_what_waits_for_a_paused_squad_waits_until_it_resumes(tmp_path):
+    gov, reg = governor(tmp_path)
+    web, given = reg.squad("web"), []
+    gov.give_back = given.extend
+    web.limits = {"chain": 1}
+    reg.save_squad(web)
+    assert await gov.allow_message(web, ROOM, "cap", "one") and gov.will_hold(web, ROOM)
+    assert not await gov.allow_message(web, ROOM, "cap", "two")
+    assert gov.keep(ROOM, [{"project": "web", "bot": "dev", "event_id": "$2"}])
+    await gov.pause(web, "paused by you", by_user=True)
+    gov.user_active("web")
+    assert not given and gov.kept_for("web", "dev")
+    await gov.resume(reg.squad("web"))
+    assert [m["event_id"] for m in given] == ["$2"] and not gov.holds()
+    assert not gov.keep(ROOM, [{"project": "web", "bot": "dev"}])  # nothing held: it goes on at once
+    # closing a link or deleting the squad leaves no hold behind
+    reg.save_squad(Squad(name="api", room_id="!api:x", space_id="!s2:x"))
+    link = reg.add_link("web", "api", LIAISON)
+    for room in (ROOM, LIAISON):
+        reg.set(f"room-held:{room}", "{}")
+    reg.set_link_state(link, "closed")
+    assert set(gov.holds()) == {ROOM}
+    reg.delete_squad("web")
+    assert not gov.holds()
 
 
 async def test_turns_being_started_count_toward_the_hourly_limit(tmp_path):

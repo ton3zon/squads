@@ -12,6 +12,7 @@
       <input type="hidden" name="key" value="{{ i.key }}">
       {% if action == "stop" %}<button class="small danger" data-confirm="Stop {{ i.bot }}?">Stop</button>
       {% elif action == "resume" %}<button class="small">Resume</button>
+      {% elif action == "go_on" %}<button class="small">Let them go on</button>
       {% elif action == "nudge" %}<button class="small">Ask how it's going</button>
       {% elif action == "dismiss" %}<button class="small" data-confirm="Dismiss it?">Dismiss</button>
       {% elif action == "reset" %}<button class="small" title="A fresh budget of {{ T.talk_default }} messages; the bot that asked goes on">Reset</button>

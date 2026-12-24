@@ -71,8 +71,10 @@ message chose nothing): after a close only the bot that opened it goes on, and a
 wakes nobody unless a bot asks again with a new budget (`@dev [2] …`). Write in the thread yourself to
 open it again with a fresh budget. A conversation that asks you (🙋) waits on [Needs you](/help/needs-you).
 
-**Bots' messages are "held".** Bots passed more than `chain` messages to each other without you.
-Write in the room and they go on; raise `chain` if they need longer exchanges.
+**Bots' messages wait for you.** Bots passed more than `chain` messages to each other with no sign of
+you. Write anything in the squad's room or a bot's direct chat, or press **Let them go on** under Needs
+you: the messages that waited are passed on. Raise `chain` if they often go on that long, or set it to
+`0` for no limit.
 
 ## Settings
 

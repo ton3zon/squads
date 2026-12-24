@@ -160,6 +160,22 @@ async def test_the_users_message_goes_to_the_captains_it_names(env):
     assert len(tokenia.inputs) == 3
 
 
+async def test_captains_messages_past_the_chain_wait_for_the_user_wherever_they_come_back(env):
+    router, reg, matrix, tokenia, tools = env
+    web = reg.squad("web")
+    web.limits = {"chain": 1}
+    reg.save_squad(web)
+    for i in range(2):
+        await router.on_message(msg(f"@api [1] question {i}", room=LINK, sender=WEB_CAP, event_id=f"$h{i}"))
+    await settle(router)
+    assert len(inputs(tokenia, reg, "api")) == 1
+    kept, = router.governor.kept_for("api", "cap")
+    assert kept["room"] == LINK and kept["thread"] == "$h1"
+    await router.on_message(msg("hello", event_id="$u9"))  # in web's own room
+    await settle(router)
+    assert "question 1" in inputs(tokenia, reg, "api")[-1] and not router.governor.holds()
+
+
 async def test_captains_talk_under_the_conversation_rules(env):
     router, reg, matrix, tokenia, tools = env
     tokenia.gate = __import__("asyncio").Event()

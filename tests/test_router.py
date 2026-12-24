@@ -153,22 +153,68 @@ async def test_bots_ask_only_the_bots_they_start_with(env):
     assert sorted(i[0] for i in tokenia.inputs[1:]) == ["sess-sq-dev@web", "sess-sq-qa@web"]
 
 
-async def test_bot_chain_is_capped(env):
-    router, reg, matrix, tokenia = env
+def chained(reg, n):
     squad = reg.squad("web")
-    squad.limits = {"chain": 2}
+    squad.limits = {"chain": n}
     reg.save_squad(squad)
+
+
+async def test_past_the_chain_bots_messages_wait_for_the_user_and_none_is_lost(env):
+    router, reg, matrix, tokenia = env
+    chained(reg, 2)
     for i in range(4):
         await router.on_message(msg(f"@qa go {i}", sender="@sq_dev:squads.local", event_id=f"$b{i}"))
     await settle(router)
-    assert len([m for m in matrix.notices if "stopped passing their messages on" in m]) == 1
+    assert len([m for m in matrix.notices if "their next messages wait for you" in m]) == 1
     assert len(matrix.alerts) == 1 and "2 times" in matrix.alerts[0]
-    await router.on_message(msg("carry on @qa", event_id="$u1"))  # the user speaks: the chain resets
-    await router.on_message(msg("@qa again", sender="@sq_dev:squads.local", event_id="$b9"))
-    await settle(router)
+    delivered = "\n".join(i[2] for i in tokenia.inputs)
+    assert "): @qa go 1" in delivered and "@qa go 2" not in delivered
+    assert len(router.governor.kept_for("web", "qa")) == 2
+    again = Router(router.config, reg, matrix, router.gateways)  # a restart keeps them
+    again.ready.set()
+    await again.on_message(msg("carry on @cap", event_id="$u1"))
+    await again.on_message(msg("@qa again", sender="@sq_dev:squads.local", event_id="$b9"))
+    await settle(again)
     delivered = "\n".join(i[2] for i in tokenia.inputs if i[0] == "sess-sq-qa@web")
-    assert "): @qa go 1" in delivered and "@qa go 2" not in delivered  # the 3rd and 4th were held
-    assert "maya: carry on @qa" in delivered and "): @qa again" in delivered
+    assert all(delivered.count(f"): @qa {t}") == 1 for t in ("go 2", "go 3", "again"))
+    assert not again.governor.holds()
+
+
+async def test_anything_the_user_does_in_the_squad_lets_the_bots_go_on(env):
+    router, reg, matrix, tokenia = env
+    chained(reg, 1)
+    reg.db.execute("update bots set dm_room = '!dm:x' where name = 'cap'")
+
+    async def command(text, squad, account):
+        return "ok"
+    router.on_command = command
+
+    async def direct():
+        await router.on_message(msg("hello", room="!dm:x", event_id="$dm"))
+
+    async def typed():
+        await router.on_message(msg("!usage", event_id="$cmd"))
+
+    for n, act in enumerate((direct, typed)):
+        for i in range(2):
+            await router.on_message(msg(f"@qa {n} go {i}", sender="@sq_dev:squads.local", event_id=f"$b{n}{i}"))
+        await settle(router)
+        assert router.governor.holds() and f"@qa {n} go 1" not in "".join(i[2] for i in tokenia.inputs)
+        await act()
+        await settle(router)
+        assert not router.governor.holds() and f"@qa {n} go 1" in "".join(i[2] for i in tokenia.inputs)
+
+
+async def test_stopping_a_bot_drops_what_waited_for_it(env):
+    router, reg, _, _ = env
+    chained(reg, 1)
+    for i in range(2):
+        await router.on_message(msg(f"@qa @cap go {i}", sender="@sq_dev:squads.local", event_id=f"$b{i}"))
+    await settle(router)
+    await router.stop("web", "qa")
+    assert not router.governor.kept_for("web", "qa") and router.governor.kept_for("web", "cap")
+    await router.stop_squad("web")  # a pause keeps it
+    assert router.governor.kept_for("web", "cap")
 
 
 async def test_failed_turn_posts_a_notice(env):

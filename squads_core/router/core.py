@@ -78,6 +78,8 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
         self.governor = Governor(config, registry, matrix)
         self.governor.stop_squad = self.stop_squad
         self.governor.quota = self.gateways.quota  # every Tokenia's plans
+        self.governor.give_back = self._give_back
+        self.governor.on_change = lambda: self.on_change and self.on_change()
         self.ready = asyncio.Event()  # set once the turns of the last run are picked up again (resume)
         # Control commands typed in a squad room (`!bot add dev …`): (text, squad) -> reply.
         self.on_command: Callable[..., Awaitable[str]] | None = None  # (text, squad, account)
@@ -118,7 +120,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
         self._background: set[asyncio.Task] = set()
         self._progress: dict[str, tuple[Progress, asyncio.Task]] = {}  # response -> its progress message
         self.polls = Polls(registry, matrix, lambda squad: self.owner(self.registry.squad(squad)),
-                           self._late_answer, self.governor.user_wrote)
+                           self._late_answer, self.governor.user_active)
         matrix.on_poll_vote = self.on_vote
         self.polls.on_change = lambda: self.on_change and self.on_change()
         # turns that carried a one-time note (JOINED_NOTE, GONE_NOTE): response -> [(key, value)], given
@@ -228,6 +230,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
                 return  # their own answer to a bot's poll
         if evt.sender == owner and self.on_command and not is_file and COMMAND_RE.match(evt.content.body or ""):
             reply = await self.on_command(evt.content.body, squad.name, owner)  # works in a paused squad too
+            self.governor.user_active(squad.name)  # after it: `!squad pause` keeps what waits
             await self.matrix.notice(evt.room_id, reply)
             return
         thread = relates.event_id if relates and relates.rel_type == RelationType.THREAD else None
@@ -238,7 +241,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
         if sender_bot is None and evt.sender != owner:
             return  # only the squad's owner and its own bots are listened to
         if sender_bot is None:
-            self.governor.user_wrote(evt.room_id)  # even if it reaches no bot ("Write anything here")
+            self.governor.user_active(squad.name)  # in a direct chat too, and even if it reaches no bot
         elif thread:  # it posted there, to someone or not: it's in the thread
             self.thread_bots.setdefault(thread, set()).add(sender_bot)
         body = evt.content.body or ""
@@ -299,7 +302,8 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
         if not targets:
             return
 
-        if not await self.governor.allow_message(squad, evt.room_id, sender_bot, body):
+        passed = await self.governor.allow_message(squad, evt.room_id, sender_bot, body)
+        if not passed and (sender_bot is None or self._paused(squad.name)):
             return
 
         if sender_bot and not thread:
@@ -313,6 +317,8 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
         sender = sender_bot or localpart(evt.sender)
         incoming = Incoming(sender, body, evt.event_id, thread, from_user=sender_bot is None,
                             room=evt.room_id if direct else None, from_bot=sender_bot is not None, label=label)
+        if not passed and self._keep_for_user(evt.room_id, {bot: (squad.name, bot) for bot in targets}, incoming):
+            return
         for bot in sorted(targets):
             if thread:
                 self.thread_bots.setdefault(thread, set()).add(bot)
@@ -321,6 +327,20 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             self._enqueue(squad.name, bot, incoming)
             if sender_bot is None:
                 await self._tell_waiting(squad, bot, incoming)
+
+    def _paused(self, squad: str) -> bool:
+        found = self.registry.squad(squad)
+        return not found or bool(found.paused)
+
+    def _keep_for_user(self, room: str, targets: dict[str, tuple[str, str]], incoming: Incoming) -> bool:
+        """A bot's message in a room on hold waits for the user, for each bot it's for. False: the user
+        came back meanwhile, so it goes on now."""
+        if not self.governor.keep(room, [{"project": squad, "bot": bot, **incoming.saved()}
+                                         for _, (squad, bot) in sorted(targets.items())]):
+            return False
+        if incoming.thread:
+            self.thread_bots.setdefault(incoming.thread, set()).update(targets)
+        return True
 
     # liaison rooms
 
@@ -1010,10 +1030,13 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
                 del self._dropping[key]
             dropping[1].set()
 
-    async def stop(self, squad: str, bot: str) -> int:
-        """Cancel the bot's running turn and its queued messages. Returns how many turns were stopped."""
+    async def stop(self, squad: str, bot: str, held: bool = True) -> int:
+        """Cancel the bot's running turn and its queued messages, with those that wait for the user
+        (`held`). Returns how many turns were stopped."""
         worker = self.workers.pop((squad, bot), None)
         had_pending = bool(worker and (worker.pending or worker.waiting))
+        if held and self.governor.forget(squad, bot):
+            had_pending = True
         self.limits.release(squad, bot)  # stopped: it doesn't wait for the user any more
         if worker:
             worker.pending.clear()
@@ -1039,7 +1062,7 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
 
     async def stop_squad(self, squad: str) -> None:
         for bot in self.registry.bots(squad):
-            await self.stop(squad, bot.name)
+            await self.stop(squad, bot.name, held=False)  # a pause: what waits for the user still does
 
     # a bot's session open in the user's terminal: its turns wait
 
@@ -1142,7 +1165,13 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
             kept = json.loads(raw)
         except ValueError:
             return
+        self._give_back(kept)
+        log.info("gave %s message%s kept over the restart", len(kept), "s" * (len(kept) != 1))
+
+    def _give_back(self, kept: list[dict]) -> None:
+        """Give bots messages that were kept for them (over a restart, or until the user was back)."""
         for m in kept:
+            m = dict(m)
             squad, bot = m.pop("project", None), m.pop("bot", None)
             if not self.registry.bot(squad or "", bot or ""):
                 continue
@@ -1150,5 +1179,4 @@ class Router(SessionSetup, Posting, ProgressMessages, Talks, Asks, LiaisonRooms,
                 self._enqueue(squad, bot, Incoming.restored(m))
             except TypeError:
                 log.warning("a kept message for %s/%s couldn't be read", squad, bot)
-        log.info("gave %s message%s kept over the restart", len(kept), "s" * (len(kept) != 1))
 

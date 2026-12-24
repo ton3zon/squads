@@ -45,7 +45,7 @@ class Tuning:
     bot_settle: float = knob(20.0, "conversations", "how long a turn that answers only other bots waits for more of their messages", "s", True)
 
     # squads' default limits
-    chain: int = knob(8, "squads", "bot-to-bot messages in a row in a room without the user; then they wait (0: no limit)", "", True)
+    chain: int = knob(50, "squads", "bot-to-bot messages in a row in a room with no sign of the user; the next ones wait for them, on Needs you (0: no limit)", "", True)
     turns_per_hour: int = knob(60, "squads", "bot turns per hour in a squad; over it, the squad pauses (0: no limit)", "", True)
     repeats_to_pause: int = knob(2, "squads", "repeated messages in one chain that pause the squad")
     repeat_memory: int = knob(12, "squads", "a room's latest bot messages compared to spot a repeat")

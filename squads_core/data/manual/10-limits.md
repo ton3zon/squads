@@ -51,7 +51,7 @@ Each squad has limits, so bots can't burn your plan by themselves:
 
 | Check | What happens |
 |---|---|
-| **Bot-only chains** (`chain`, default 8) | Bots passing messages to each other without you writing. Past `chain` in a row, bots' messages in that room wait until you write there again |
+| **Bot-only chains** (`chain`, default 50) | Bots passing messages to each other with no sign of you. Past `chain` in a row in a room, their next messages wait, none lost, and it's on [Needs you](/help/needs-you). Anything you do in the squad passes them on and starts the count again: a message in its room, a thread or a bot's direct chat, a `!` command, an answer to a poll, a document or a task, or **Let them go on** on the page |
 | **Bots' replies gather** | A bot's turn that would answer only other bots waits up to 20 seconds (`bot_settle` in [Settings](/help/settings)), so replies that come close together go in one turn. Your messages never wait |
 | **Conversation budgets** | Each conversation between bots has its own budget of messages (3 by default), set by the bot that asks; its last message closes it, extends it once per bot, or asks you. See [Conversations and their budget](/help/talking#conversations-and-their-budget) |
 | **Repeats** | A bot sending the same message again within one chain is making no progress. The second repeat pauses the squad |

@@ -237,6 +237,7 @@ class Documents:
             doc = self.registry.doc(doc.id) or doc
             doc.state = "seen"
             self.registry.update_doc(doc)
+        self.router.governor.user_active(doc.squad)
         self.on_change()
         return f"Sent your comment to {doc.bot}."
 
@@ -256,6 +257,7 @@ class Documents:
                       "go ahead with it.", event or "", doc.thread, from_user=True, room=doc.room))
             doc.state = "approved"
             self.registry.update_doc(doc)
+        self.router.governor.user_active(doc.squad)
         self.on_change()
         return f"Approved v{doc.version}; {doc.bot} goes ahead."
 

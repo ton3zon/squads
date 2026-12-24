@@ -66,7 +66,7 @@
     {% if tokenia.locked %}<p class="muted small">It changes only while the squad has no bots: their conversations live in {{ tokenia.current }}.</p>{% endif %}
     {% endif %}
     <div class="row">
-      <label>Chain: bot-to-bot messages without you before a pause <input name="chain" type="number" min="0" value="{{ squad.limits.chain if "chain" in squad.limits else "" }}" placeholder="default: {{ T.chain }}"></label>
+      <label>Chain: bot-to-bot messages without you before they wait for you <input name="chain" type="number" min="0" value="{{ squad.limits.chain if "chain" in squad.limits else "" }}" placeholder="default: {{ T.chain }}"></label>
       <label>Bot turns per hour before a pause <input name="turns_per_hour" type="number" min="0" value="{{ squad.limits.turns_per_hour if "turns_per_hour" in squad.limits else "" }}" placeholder="default: {{ T.turns_per_hour }}"></label>
     </div>
     <p class="muted small">0 means no limit; empty, the default.</p>

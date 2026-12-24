@@ -98,11 +98,11 @@ def vote_of(event: dict) -> tuple[str | None, list[str]]:
 
 
 class Polls:
-    def __init__(self, registry, matrix, owner_of, deliver, user_wrote):
+    def __init__(self, registry, matrix, owner_of, deliver, user_active):
         self.registry, self.matrix = registry, matrix
         self.owner_of = owner_of  # squad name -> the squad's user (mxid)
         self.deliver = deliver  # (project, bot, text, event, thread, room): a late answer, as a message
-        self.user_wrote = user_wrote  # room -> None: the user did something there (the governor)
+        self.user_active = user_active  # squad -> None: the user did something there (the governor)
         self.waiting: dict[str, Waiting] = {}  # poll event -> who waits for it
         self.on_change: Callable[[], None] | None = None  # a poll was asked or ended (for Needs you)
         self._settling: dict[str, asyncio.Task] = {}  # a multi poll's latest vote, until no other follows
@@ -172,7 +172,7 @@ class Polls:
         if settling and settling is not asyncio.current_task():
             settling.cancel()  # replied in words after a vote: the reply is the answer
         self.registry.unset(POLL + poll)
-        self.user_wrote(saved["room"])
+        self.user_active(saved["project"])
         shown = answer if isinstance(answer, str) else ", ".join(answer)
         waiting = self.waiting.get(poll)
         if waiting and not waiting.future.done():  # the bot is waiting in its turn

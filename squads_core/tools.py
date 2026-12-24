@@ -225,6 +225,7 @@ class SquadTools:
                             'the user. Post with room="squad" to ask a member.')
         else:
             said = ""
+        said += self._waits(member, room, text, thread)
         event = await self.router._post(member.squad, member.name, room, thread, None, text)
         if not event:
             raise ToolError("Matrix refused the message.")
@@ -232,6 +233,29 @@ class SquadTools:
                                       " in the squad room." if room == squad_room else
                                       f" in the liaison room with {link.other(member.squad)}." if link else
                                       " in your chat with the user.") + said
+
+    def _waits(self, member: Bot, room: str, text: str, thread: str | None = None, status: bool = False) -> str:
+        """For a message about to be posted for other bots, in a room whose bot messages wait for the user:
+        that it waits too. `status`: a task update, which reaches only the bots it starts with."""
+        squad = self.registry.squad(member.squad)
+        if not squad or squad.paused or not self.router.governor.will_hold(squad, room):
+            return ""
+        link = self.registry.link_by_room(room) if room != squad.room_id else None
+        if room != squad.room_id and not link:
+            return ""  # its direct chat
+        names, me = ((set(self.router.link_voices(link)), member.squad) if link else
+                     ({b.name for b in self.registry.bots(member.squad)}, member.name))
+        c = self.registry.conversation_in(thread) if thread else None
+        asks = any(n in names and n != me for n in addressed(text)[0])
+        if not status and c and c.state == "held":
+            return ""  # it wakes nobody at all
+        if not asks and (status or not c or c.state != "open"
+                         or self.router.answering_user(member.squad, member.name, room, thread)):
+            return ""
+        user = self._user(member.squad)
+        return (f" But it's not delivered yet: the bots here have gone on a long time without {user}, so messages "
+                f"between bots wait until {user} is back (it's on their Needs you list). Don't send it again; do "
+                "what you can without an answer, then end your turn.")
 
     def _conversation_marks(self, member: Bot, text: str, thread: str | None, replies: int | None,
                             reason: str | None, end: str | None, room: str | None = None,
@@ -592,6 +616,7 @@ class SquadTools:
         said = ""
         if given:
             text, said = self._conversation_marks(member, brief, task.thread, replies, reason, None)
+            said += self._waits(member, room, text, task.thread)
             await self.router._post(member.squad, member.name, room, task.thread, None, text)
         elif brief:
             await self.router._post(member.squad, member.name, room, task.thread, None, brief,
@@ -635,8 +660,9 @@ class SquadTools:
         # A task's state change is a status line: it wakes whom it names and never counts. Handed
         # to a new owner, it opens the thread's conversation if none is open.
         extra = {talk.STATUS: True} | ({talk.HANDOFF: True} if owner and owner != member.name else {})
+        waits = self._waits(member, room, text, task.thread, status=True)
         await self.router._post(member.squad, member.name, room, task.thread, None, text, extra=extra)
-        said = f"Task #{task.id}: {before} → {state}." + (f" It reaches {lead.strip()}." if lead else "")
+        said = f"Task #{task.id}: {before} → {state}." + (f" It reaches {lead.strip()}." if lead else "") + waits
         if state in ("done", "cancelled") and await self.router.task_ended(task):
             return said + " Its thread's conversation closed with it."
         c = self.registry.conversation_in(task.thread) if task.thread else None
@@ -782,6 +808,7 @@ class SquadTools:
         if not (c and c.state == "open") and other not in addressed(text)[0]:
             text = f"@{other} " + text  # asking the other squad: it starts with its name
         text, said = self._conversation_marks(member, text, thread, replies, reason, end, link.room_id, link)
+        said += self._waits(member, link.room_id, text, thread)
         event = await self.router._post(member.squad, member.name, link.room_id, thread, None, text)
         if not event:
             raise ToolError("Matrix refused the message.")
@@ -833,6 +860,7 @@ class SquadTools:
         user = self._user(squad_name)
         if task.state in ("done", "cancelled"):
             raise ToolError(f"Task #{task.id} is {task.state} already.")
+        self.router.governor.user_active(squad_name)
         if action == "cancel":
             task.state, task.note = "cancelled", f"cancelled by {user}"
             text = f"✖️ {user} cancelled task #{task.id}." + (f" @{task.owner}, stop working on it." if task.owner else "")
